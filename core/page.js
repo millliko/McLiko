@@ -1,0 +1,158 @@
+import { h, esc, icon } from "./ui.js";
+const base = new URL("../styles/", import.meta.url);
+const sheets = {};
+async function css(name) {
+  sheets[name] ??= fetch(new URL(name + ".css", base)).then((r) => {
+    if (!r.ok) throw new Error("样式没有读到：" + name);
+    return r.text();
+  });
+  try {
+    return await sheets[name];
+  } catch (e) {
+    delete sheets[name];
+    throw e;
+  }
+}
+const open = new Set();
+const size = () => ({ w: window.innerWidth, h: window.innerHeight });
+function fit() {
+  const s = size();
+  for (const p of open) {
+    p.host.style.width = s.w + "px";
+    p.host.style.height = s.h + "px";
+  }
+}
+const SWALLOW = ["keydown", "keyup", "keypress", "click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "touchmove", "input", "change", "wheel"];
+export class Page {
+  static async create(o) {
+    const p = new Page();
+    const text = (await Promise.all(["base", ...o.css].map(css))).join("\n");
+    p.id = o.id;
+    p.onClose = o.onClose;
+    p.host = document.createElement("div");
+    p.host.className = "mcl-host";
+    p.host.dataset.page = o.id;
+    p.host.style.cssText = `position:fixed;left:0;top:0;margin:0;padding:0;z-index:${o.z || 3500};display:block;`;
+    for (const t of SWALLOW) p.host.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
+    p.root = p.host.attachShadow({ mode: "open" });
+    p.root.innerHTML = `<style>${text}</style><div class="app ${o.clear ? "clear" : ""}" role="dialog" aria-label="${esc(o.label)}"></div>`;
+    p.app = p.root.querySelector(".app");
+    p.app.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        p.layer ? p.hideSheet() : p.back?.();
+      }
+    });
+    if (!open.size) window.addEventListener("resize", fit);
+    open.add(p);
+    document.body.append(p.host);
+    fit();
+    return p;
+  }
+  $(sel) {
+    return this.app.querySelector(sel);
+  }
+  $$(sel) {
+    return [...this.app.querySelectorAll(sel)];
+  }
+  actions(map, node = this.app) {
+    node.addEventListener("click", async (e) => {
+      const t = e.target.closest("[data-a]");
+      if (!t || t.disabled) return;
+      const f = map[t.dataset.a];
+      if (!f) return;
+      try {
+        await f(t, e);
+      } catch (err) {
+        console.error("[McLiko]", err);
+        globalThis.toastr?.error("这一步没有成功，原来的内容没有动。", "McLiko");
+      }
+    });
+  }
+  sheet(title, html, acts = {}, onHide) {
+    this.hideSheet(true);
+    const el = h(`<div class="layer"><div class="shade" data-a="_hide"></div><div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="sh"><b>${esc(title)}</b><button data-a="_hide" aria-label="关闭">${icon("close")}</button></div><div class="sb"></div></div></div>`);
+    el.querySelector(".sb").innerHTML = html;
+    el.addEventListener("click", (e) => e.stopPropagation());
+    this.actions({ ...acts, _hide: () => this.hideSheet() }, el);
+    this.layer = el;
+    this.onHide = onHide;
+    this.app.append(el);
+    return el;
+  }
+  hideSheet(silent) {
+    if (!this.layer) return;
+    const f = this.onHide;
+    this.layer.remove();
+    this.layer = null;
+    this.onHide = null;
+    if (!silent) f?.();
+  }
+  ask(title, text, yes = "确认", no = "取消") {
+    return new Promise((res) => {
+      let done = false;
+      const end = (v) => {
+        if (!done) {
+          done = true;
+          this.hideSheet(true);
+          res(v);
+        }
+      };
+      this.sheet(
+        title,
+        `<p class="note">${esc(text)}</p><div class="btns"><button class="soft" data-a="n">${esc(no)}</button><button class="black" data-a="y">${esc(yes)}</button></div>`,
+        { y: () => end(true), n: () => end(false) },
+        () => end(false)
+      );
+    });
+  }
+  show(v) {
+    this.host.style.display = v ? "block" : "none";
+  }
+  close() {
+    if (!open.delete(this)) return;
+    this.host.remove();
+    if (!open.size) window.removeEventListener("resize", fit);
+    this.onClose?.();
+  }
+}
+export function closeAll() {
+  watch?.disconnect();
+  watch = null;
+  for (const p of [...open]) p.close();
+}
+export async function sheetOnly(id, title, html, acts = {}, onHide) {
+  for (const p2 of [...open]) if (p2.id === "sheet:" + id) p2.close();
+  const p = await Page.create({ id: "sheet:" + id, css: [], label: title, clear: true, z: 3600 });
+  const wrap = Object.fromEntries(Object.entries(acts).map(([k, f]) => [k, (t, e) => f(t, e, p)]));
+  p.sheet(title, html, wrap, () => {
+    p.close();
+    onHide?.();
+  });
+  return p;
+}
+let watch = null;
+export function openNative(sel, back) {
+  const box = document.querySelector(sel), c = box?.querySelector(".drawer-content");
+  if (!c) return false;
+  const hid = [...open].filter((p) => p.host.style.display !== "none");
+  for (const p of hid) {
+    p.hideSheet(true);
+    p.show(false);
+  }
+  if (!c.classList.contains("openDrawer")) setTimeout(() => box.querySelector(".drawer-toggle")?.click(), 0);
+  let seen = false;
+  watch?.disconnect();
+  watch = new MutationObserver(() => {
+    if (c.classList.contains("openDrawer")) {
+      seen = true;
+      return;
+    }
+    if (!seen) return;
+    watch.disconnect();
+    watch = null;
+    for (const p of hid) if (open.has(p)) p.show(true);
+    back?.();
+  });
+  watch.observe(c, { attributes: true, attributeFilter: ["class"] });
+  return true;
+}
