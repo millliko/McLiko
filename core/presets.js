@@ -191,6 +191,10 @@ async function first(name) {
   await backup(name, file(name), "改动之前");
   saved.add(name);
 }
+let told = null;
+export const onSaved = (f) => {
+  told = f;
+};
 export function touch(fail) {
   const name = current();
   pending = { name, body: bodyNow(name), fail };
@@ -207,8 +211,10 @@ export function flush() {
   return queue(async () => {
     await first(j.name);
     await write(j.name, j.body);
+    told?.(true);
   }).catch((e) => {
     console.error("[McLiko]", e);
+    told?.(false);
     j.fail?.();
   });
 }
@@ -229,6 +235,7 @@ async function replace(name, body, why, keepLive) {
       oai()[key] = v;
     }
     if (!keepLive) delete tuned[name];
+    told?.(true);
   });
 }
 const loose = (old) => Object.entries(api.settingsToUpdate || {}).filter(([k, [, key]]) => !linkKey(k) && !["prompts", "prompt_order", "extensions"].includes(k) && old[k] !== void 0 && oai()[key] !== void 0 && !same(old[k], oai()[key]) && typeof oai()[key] !== "object").map(([, [sel, key, box]]) => [sel, key, box, oai()[key]]);

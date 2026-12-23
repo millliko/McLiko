@@ -185,6 +185,7 @@ async function boot() {
   });
   await askTheme();
   await refresh();
+  setTimeout(() => import("./blocks/center.js").then((m) => m.daily()).catch((e) => console.warn("[McLiko]", e)), 4e3);
 }
 const c = ctx();
 c.eventSource.on(c.eventTypes.APP_READY, () => {

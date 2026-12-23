@@ -6,9 +6,20 @@
     "js": "index.js",
     "css": "style.css",
     "author": "millliko",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "homePage": "",
     "auto_update": false,
     "minimum_client_version": "1.15.0",
-    "generate_interceptor": "mcliko_guard"
+    "generate_interceptor": "mcliko_guard",
+    "notes": [
+        "打字时不再露出壁纸",
+        "照片和头像都用原来的颜色",
+        "角落滚轮贴到屏幕最底下",
+        "思考内容去掉了多余的一行，按钮收进框里",
+        "段落开头不会再空四格",
+        "世界书改完自动保存",
+        "新站点不再显示旧站点的模型",
+        "预设改完会显示已保存，展开分组不再跳回顶部",
+        "有新版本时会提醒"
+    ]
 }

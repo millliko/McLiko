@@ -24,7 +24,8 @@ const DEFAULTS = {
   lastModel: {},
   recent: [],
   marks: {},
-  presets: {}
+  presets: {},
+  update: { day: "", seen: "", next: null }
 };
 export function settings() {
   const all = ctx().extensionSettings;

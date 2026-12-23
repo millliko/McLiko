@@ -48,8 +48,13 @@ export async function start(scope) {
     if (page) return;
     const p = page = await Page.create({ id: "world", css: ["world"], label: "世界书", onClose: () => {
       page = null;
+      document.removeEventListener("visibilitychange", hidden);
+      flush();
     } });
-    const $ = (i) => p.$("#" + i);
+    const $ = (i) => p.$("#" + i), hidden = () => {
+      if (document.hidden) flush();
+    };
+    document.addEventListener("visibilitychange", hidden);
     let list = books(), cur = Math.max(0, list.findIndex((b) => b.name === name)), data = null, openUid = null, more = false, sort = 0, seq = 0;
     const B = () => list[cur], entries = () => Object.values(data?.entries || {});
     const tpl = wi.newWorldInfoEntryTemplate || {};
@@ -83,7 +88,7 @@ export async function start(scope) {
     const has = (x, k) => k in x || k in tpl;
     const fld = (x, [k, l, t, o]) => t === "c" ? `<label><span>${l}</span><input type="checkbox" data-k="${k}" data-t="c"${x[k] ? " checked" : ""}></label>` : t === "s" ? `<label><span>${l}</span><select data-k="${k}" data-t="s">${o.map((v) => `<option value="${v[0]}"${String(x[k] ?? null) === String(v[0]) ? " selected" : ""}>${v[1]}</option>`).join("")}</select></label>` : `<label><span>${l}</span><input data-k="${k}" data-t="${t}"${t === "n" ? ' type="number" min="0" placeholder="不设"' : t === "k" ? ' placeholder="用逗号隔开"' : ""} value="${esc(t === "k" ? (x[k] || []).join("、") : x[k])}"></label>`;
     const positions = POS.filter(([v]) => v !== 7 || wi.world_info_position?.outlet !== void 0);
-    const form = (x) => `<div class="fm" id="fm">${fld(x, ["comment", "名称", "t"])}<label class="bd"><span>正文</span><textarea data-k="content" data-t="raw">${esc(x.content)}</textarea></label>${fld({ _: kind(x) }, ["_", "触发方式", "s", KIND])}<div id="kk"${kind(x) === 1 ? "" : " hidden"}>${fld(x, ["key", "关键词", "k"])}</div>${fld(x, ["position", "插入位置", "s", positions])}<div id="dp"${x.position === 4 ? "" : " hidden"}>${fld(x, ["depth", "深度", "n"])}${fld(x, ["role", "身份", "s", [[0, "系统"], [1, "用户"], [2, "角色"]]])}</div><div id="ol"${x.position === 7 ? "" : " hidden"}>${fld(x, ["outletName", "锚点名称", "t"])}</div>${fld(x, ["order", "顺序", "n"])}${fld(x, ["probability", "触发概率 %", "n"])}<button class="mo" data-a="more" aria-expanded="${more}">更多设置${icon("down")}</button><div class="fold${more ? " o" : ""}" id="mf"><div>${MORE.map(([g, f]) => [g, f.filter((a) => has(x, a[0]))]).filter((g) => g[1].length).map((g) => `<p class="gt">${g[0]}</p>${g[1].map((a) => fld(x, a)).join("")}`).join("")}<button class="mo" data-a="native">限定角色等，去原版页面设置${icon("right")}</button></div></div><p id="er" aria-live="polite"></p><div class="r ft"><button class="de" data-a="del" data-i="${x.uid}">删除</button><button class="ok" data-a="save" data-i="${x.uid}">保存</button></div></div>`;
+    const form = (x) => `<div class="fm" id="fm" data-u="${x.uid}">${fld(x, ["comment", "名称", "t"])}<label class="bd"><span>正文</span><textarea data-k="content" data-t="raw">${esc(x.content)}</textarea></label>${fld({ _: kind(x) }, ["_", "触发方式", "s", KIND])}<div id="kk"${kind(x) === 1 ? "" : " hidden"}>${fld(x, ["key", "关键词", "k"])}</div>${fld(x, ["position", "插入位置", "s", positions])}<div id="dp"${x.position === 4 ? "" : " hidden"}>${fld(x, ["depth", "深度", "n"])}${fld(x, ["role", "身份", "s", [[0, "系统"], [1, "用户"], [2, "角色"]]])}</div><div id="ol"${x.position === 7 ? "" : " hidden"}>${fld(x, ["outletName", "锚点名称", "t"])}</div>${fld(x, ["order", "顺序", "n"])}${fld(x, ["probability", "触发概率 %", "n"])}<button class="mo" data-a="more" aria-expanded="${more}">更多设置${icon("down")}</button><div class="fold${more ? " o" : ""}" id="mf"><div>${MORE.map(([g, f]) => [g, f.filter((a) => has(x, a[0]))]).filter((g) => g[1].length).map((g) => `<p class="gt">${g[0]}</p>${g[1].map((a) => fld(x, a)).join("")}`).join("")}<button class="mo" data-a="native">限定角色等，去原版页面设置${icon("right")}</button></div></div><div class="r ft"><button class="de" data-a="del" data-i="${x.uid}">删除</button><p id="er" aria-live="polite"></p></div></div>`;
     function rows() {
       const q = $("q").value.trim().toLowerCase();
       const a = entries().filter((x) => [x.comment, (x.key || []).join("、"), x.content].some((t) => String(t || "").toLowerCase().includes(q))).sort(SORT[sort][1]);
@@ -97,7 +102,7 @@ export async function start(scope) {
       rows();
       const d = B() && await ctx().loadWorldInfo(B().name);
       if (my !== seq || page !== p) return;
-      data = d || { entries: {} };
+      data = d ? structuredClone(d) : { entries: {} };
       head();
       rows();
     }
@@ -138,6 +143,68 @@ export async function start(scope) {
         }
       });
     }
+    let dirty = false, timer;
+    const say = (t, bad) => {
+      const el = $("er");
+      if (el) {
+        el.textContent = t;
+        el.className = bad ? "bad" : "";
+      }
+    };
+    function later() {
+      dirty = true;
+      clearTimeout(timer);
+      timer = setTimeout(flush, 700);
+    }
+    function flush() {
+      clearTimeout(timer);
+      const fm = $("fm"), uid = +fm?.dataset.u, old = data?.entries[uid];
+      if (!dirty || !fm || !old) return Promise.resolve();
+      dirty = false;
+      const o = {};
+      let why = "";
+      for (const n of fm.querySelectorAll("[data-k]")) {
+        const v = n.dataset.t === "raw" ? n.value : n.value.trim();
+        o[n.dataset.k] = { c: () => n.checked, n: () => v === "" ? null : Math.max(0, Math.round(+v)), k: () => (old[n.dataset.k] || []).join("、") === v ? old[n.dataset.k] || [] : v.split(/[、,，]/).map((w) => w.trim()).filter(Boolean), t: () => v, raw: () => v, s: () => v === "null" ? null : v === "true" ? true : v === "false" ? false : +v }[n.dataset.t]();
+      }
+      if (!o.comment && old.comment) {
+        delete o.comment;
+        why = "名称空着，先留原来的";
+      }
+      if (o.probability === null || o.probability > 100) {
+        delete o.probability;
+        why = "概率填 0 到 100";
+      }
+      const k = o._;
+      delete o._;
+      o.order ??= 100;
+      o.depth ??= 4;
+      if ("groupWeight" in o) o.groupWeight ??= 100;
+      if ("delayUntilRecursion" in o && !!old.delayUntilRecursion === o.delayUntilRecursion) delete o.delayUntilRecursion;
+      for (const f of Object.keys(o)) if (!(f in old) && (o[f] === null || o[f] === "" || o[f] === false)) delete o[f];
+      if (k !== kind(old)) Object.assign(o, { constant: k === 0, vectorized: k === 2 });
+      for (const f of Object.keys(o)) if (JSON.stringify(o[f]) === JSON.stringify(old[f])) delete o[f];
+      if (!Object.keys(o).length) {
+        say(why, true);
+        return Promise.resolve();
+      }
+      const now = { ...old, ...o }, row = $("r" + uid);
+      data.entries[uid] = now;
+      if (row) {
+        row.querySelector(".hn .cut").textContent = title(now);
+        const em = row.querySelector(".hn em");
+        em.textContent = sub(now);
+        em.className = sub(now) === NK ? "w" : "";
+        row.querySelector(".t small").textContent = (now.content || "").slice(0, 120) || "还没写正文";
+      }
+      return patch(uid, o).then(() => {
+        if (+$("fm")?.dataset.u === uid && !dirty) say(why || "已保存", !!why);
+      }, (e) => {
+        console.error("[McLiko]", e);
+        say("没有保存成功", true);
+        toast("世界书没有保存成功，刚才的改动还没写进去。", "error");
+      });
+    }
     p.back = () => p.close();
     p.actions({
       back: () => p.close(),
@@ -146,6 +213,7 @@ export async function start(scope) {
         fold("bf", !$("bf").classList.contains("o"));
       },
       find() {
+        flush();
         const o = !$("sf").classList.contains("o");
         fold("bf", false);
         fold("sf", o);
@@ -156,6 +224,7 @@ export async function start(scope) {
         }
       },
       async go(t) {
+        flush();
         cur = +t.dataset.i;
         $("q").value = "";
         fold("bf", false);
@@ -164,9 +233,10 @@ export async function start(scope) {
       pic() {
         if (B()) choosePic(p, "world:" + B().name, "换封面图", head);
       },
-      native() {
-        const n = B()?.name;
+      async native() {
+        const n = B()?.name, done = flush();
         p.close();
+        await done;
         if (n && wi.openWorldInfoEditor) wi.openWorldInfoEditor(n);
         else document.querySelector("#WI-SP-button .drawer-toggle")?.click();
       },
@@ -200,6 +270,7 @@ export async function start(scope) {
         }
       },
       open(t) {
+        flush();
         const uid = +t.dataset.i;
         openUid = openUid === uid ? null : uid;
         more = false;
@@ -212,6 +283,7 @@ export async function start(scope) {
       },
       async add() {
         if (!B()) return;
+        flush();
         const uid = await change((d) => {
           const e = wi.createWorldInfoEntry(B().name, d);
           e.comment = "新条目";
@@ -234,6 +306,8 @@ export async function start(scope) {
           return;
         }
         const uid = +t.dataset.i;
+        dirty = false;
+        clearTimeout(timer);
         await change((d) => {
           delete d.entries[uid];
           wi.deleteWIOriginalDataValue?.(d, uid);
@@ -241,39 +315,13 @@ export async function start(scope) {
         openUid = null;
         head();
         rows();
-      },
-      async save(t) {
-        const uid = +t.dataset.i, old = data.entries[uid], o = {};
-        for (const n of $("fm").querySelectorAll("[data-k]")) {
-          const v = n.dataset.t === "raw" ? n.value : n.value.trim();
-          o[n.dataset.k] = { c: () => n.checked, n: () => v === "" ? null : Math.max(0, Math.round(+v)), k: () => (old[n.dataset.k] || []).join("、") === v ? old[n.dataset.k] || [] : v.split(/[、,，]/).map((w) => w.trim()).filter(Boolean), t: () => v, raw: () => v, s: () => v === "null" ? null : v === "true" ? true : v === "false" ? false : +v }[n.dataset.t]();
-        }
-        if (!o.comment) {
-          $("er").textContent = "先写个名称";
-          return;
-        }
-        if (o.probability === null || o.probability > 100) {
-          $("er").textContent = "概率填 0 到 100";
-          return;
-        }
-        const k = o._;
-        delete o._;
-        o.order ??= 100;
-        o.depth ??= 4;
-        if ("groupWeight" in o) o.groupWeight ??= 100;
-        if ("delayUntilRecursion" in o && !!old.delayUntilRecursion === o.delayUntilRecursion) delete o.delayUntilRecursion;
-        for (const f of Object.keys(o)) if (!(f in old) && (o[f] === null || o[f] === "" || o[f] === false)) delete o[f];
-        if (k !== kind(old)) Object.assign(o, { constant: k === 0, vectorized: k === 2 });
-        await patch(uid, o);
-        openUid = null;
-        head();
-        rows();
-        $("r" + uid)?.scrollIntoView({ block: "nearest" });
       }
     });
     p.app.addEventListener("change", (e) => {
       const k = e.target.dataset.k;
+      if (k) later();
       if (e.target.id === "so") {
+        flush();
         sort = +e.target.value;
         openUid = null;
         rows();
@@ -286,9 +334,10 @@ export async function start(scope) {
     });
     p.app.addEventListener("input", (e) => {
       if (e.target.id === "q") {
+        flush();
         openUid = null;
         rows();
-      } else if ($("er")) $("er").textContent = "";
+      } else if (e.target.closest("#fm")) later();
     });
     await load();
   }

@@ -3,9 +3,9 @@
 .pTools,.pHead,.pGroup,.pEntry{display:flex;align-items:center}
 .pTools{border-bottom:1px solid #eee;padding-bottom:9px}.pTools button{flex:1;justify-content:center;min-height:44px;font-size:12px;font-weight:500;gap:7px}.pTools:before{content:'';height:13px;width:1px;background:#ddd;order:1}.pTools button:last-child{order:2}.pTools .i{width:17px}
 .pParam{width:100%;height:58px}.pParam small{margin-left:auto;font:11px Arial;letter-spacing:.4px}.pParam .i:last-child{width:12px;color:#777}
-.pHead{margin:13px 0 3px;border-bottom:1px solid #222;gap:3px}.pHead b{font-size:15px;font-weight:550;letter-spacing:1px}.pHead small{margin:0 auto 0 6px;font:10px monospace;letter-spacing:1px}.pHead button{width:40px;height:44px;justify-content:center}
+.pHead{margin:13px 0 3px;border-bottom:1px solid #222;gap:3px}.pHead b{font-size:15px;font-weight:550;letter-spacing:1px}.pHead small{margin:0 0 0 6px;font:10px monospace;letter-spacing:1px}.pHead button{width:40px;height:44px;justify-content:center}
 .pGroup{width:100%;gap:11px;height:51px;font-weight:550}.pGroup small{margin-left:auto;font:10px monospace;color:#888}
-.pBlock{border-bottom:1px solid #eee;content-visibility:auto;contain-intrinsic-size:auto 51px}.pBlock:last-child{border:0}
+.pBlock{border-bottom:1px solid #eee;}.pBlock:last-child{border:0}
 .pEntry{position:relative;padding-left:25px;gap:6px}
 .pEntry:before{content:'';position:absolute;left:7px;top:0;bottom:0;width:1px;background:#e5e5e5}.pEntry:last-child:before{bottom:50%}
 .pEntry:after{content:'';position:absolute;left:5px;width:5px;height:5px;background:#999;border-radius:50%;box-shadow:0 0 0 4px #fff}
@@ -53,3 +53,6 @@ details{border-bottom:1px solid #eee}summary{font-size:12px;display:flex;gap:9px
 .uInfo{padding:2px 0 12px;overflow-wrap:anywhere;line-height:1.9;color:#666;font-size:12px}.uInfo b{color:#222;font-weight:500}.uList{padding:11px 0;border-bottom:1px solid #f1f1f1;line-height:1.8;white-space:pre-wrap}.uList:last-child{border:0}
 .uBottom{flex:none;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding:8px 22px max(14px,env(safe-area-inset-bottom))}.uBottom .note{margin:0;font-size:11px}
 .uMerge{width:100%;justify-content:center;min-height:44px;font-size:12px;text-decoration:underline;text-underline-offset:4px}
+.pLoose{padding:15px 0 5px 25px;font-size:11px;letter-spacing:.8px;color:#999}
+#saved{margin:0 4px 0 auto;font-size:11px;letter-spacing:.6px;color:#a3a3a3;opacity:0;transition:opacity 1.2s ease}#saved.ok,#saved.bad{opacity:1}#saved.bad{color:#a33}
+@media(prefers-reduced-motion:reduce){#saved{transition:none}}

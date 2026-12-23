@@ -40,3 +40,4 @@ nav button{padding:15px 0 9px;min-width:0;color:#686868;display:grid;justify-ite
 .set1{display:flex;align-items:center;min-height:54px;border-bottom:1px solid #f0f0f0}.set1>div{flex:1;min-width:0;font-size:13px}.set1 small{display:block;color:#999;font-size:11px;margin-top:2px}.set1.off>div{color:#999}.set1.big{border-color:#ddd}
 .sheet .ln .thumb{margin-right:0}.sheet .ln .nm{flex:1;min-width:0}
 @media(max-height:740px){.album{width:68%}#shelf{margin-top:4px}.stage{padding:10px 0 12px}#new{margin-top:14px}nav{margin-top:24px}}
+header .dot{position:relative}header .dot:after{content:'';position:absolute;right:8px;top:11px;width:6px;height:6px;border-radius:50%;background:#171717;box-shadow:0 0 0 2px #fff}

@@ -232,10 +232,24 @@ ${app.api("home") ? `<div class="ln">置顶这个会话<button class="sw" role="
     mes.classList.remove("mcl-on", "mcl-user", "mcl-plain");
     delete mes.dataset.mcl;
   }
+  function lead(p) {
+    let n = p.firstChild;
+    while (n && n.nodeType !== 3) n = n.firstChild;
+    const s = /^[\s\u00a0\u2000-\u200a\u3000]*/.exec(n?.data || "")[0].replace(/[ \t\n\r]/g, "");
+    if (!s) return "";
+    const em = [...s].reduce((a, c) => a + (/[\u3000\u2003\u2001]/.test(c) ? 1 : /[\u2002\u2000]/.test(c) ? 0.5 : 0.28), 0);
+    return `calc(${+em.toFixed(2)}em + ${s.length * 0.5}px)`;
+  }
   function quotes(mes) {
-    for (const p of mes.querySelectorAll(".mes_text > p")) {
+    const ps = [...mes.querySelectorAll(".mes_text > p")].map((p) => [p, lead(p)]), spaced = ps.some((x) => x[1]);
+    for (const [p, sp] of ps) {
+      if ((p.style.getPropertyValue("--mcl-s") || "") !== sp) {
+        if (sp) p.style.setProperty("--mcl-s", sp);
+        else p.style.removeProperty("--mcl-s");
+        p.classList.toggle("mcl-s", !!sp);
+      }
       const f = p.firstChild;
-      const d = f?.nodeName === "Q" || f?.nodeType === 3 && !f.data.trim() && f.nextSibling?.nodeName === "Q";
+      const d = !spaced && (f?.nodeName === "Q" || f?.nodeType === 3 && !f.data.trim() && f.nextSibling?.nodeName === "Q");
       if (p.classList.contains("mcl-d") !== d) p.classList.toggle("mcl-d", d);
     }
   }
@@ -248,6 +262,11 @@ ${app.api("home") ? `<div class="ln">置顶这个会话<button class="sw" role="
       m.classList.remove("mcl-think", "mcl-more");
     });
     chatEl.querySelectorAll(".mcl-d").forEach((p) => p.classList.remove("mcl-d"));
+    chatEl.querySelectorAll(".mcl-s").forEach((p) => {
+      p.classList.remove("mcl-s");
+      p.style.removeProperty("--mcl-s");
+      if (!p.getAttribute("style")) p.removeAttribute("style");
+    });
   });
   const one = (id) => {
     const m = chatEl.querySelector(`:scope>.mes[mesid="${Number(id)}"]`);
@@ -284,6 +303,9 @@ ${app.api("home") ? `<div class="ln">置顶这个会话<button class="sw" role="
     all();
     count();
   });
+  scope.on(chatEl, "toggle", (e) => {
+    if (e.target.classList?.contains("mes_reasoning_details") && !e.target.open) e.target.closest(".mes")?.classList.remove("mcl-think");
+  }, true);
   scope.on(chatEl, "click", (e) => {
     const b = e.target.closest(".mcl-m [data-m]");
     if (!b) return;

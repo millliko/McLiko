@@ -14,7 +14,17 @@ async function css(name) {
   }
 }
 const open = new Set();
-const size = () => ({ w: window.innerWidth, h: window.innerHeight });
+function tall() {
+  const h2 = window.innerHeight, gap = screen.height - h2;
+  if (!navigator.standalone || window.innerWidth > window.innerHeight || gap < 1 || gap > 100) return h2;
+  const d = document.createElement("div");
+  d.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top)";
+  document.documentElement.append(d);
+  const under = parseFloat(getComputedStyle(d).paddingTop) > 0;
+  d.remove();
+  return under ? screen.height : h2;
+}
+const size = () => ({ w: window.innerWidth, h: tall() });
 function fit() {
   const s = size();
   for (const p of open) {
@@ -22,12 +32,14 @@ function fit() {
     p.host.style.height = s.h + "px";
   }
 }
+const paper = () => document.documentElement.classList.toggle("mcl-paper", [...open].some((p) => !p.clear && p.host.style.display !== "none"));
 const SWALLOW = ["keydown", "keyup", "keypress", "click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "touchmove", "input", "change", "wheel"];
 export class Page {
   static async create(o) {
     const p = new Page();
     const text = (await Promise.all(["base", ...o.css].map(css))).join("\n");
     p.id = o.id;
+    p.clear = !!o.clear;
     p.onClose = o.onClose;
     p.host = document.createElement("div");
     p.host.className = "mcl-host";
@@ -46,6 +58,7 @@ export class Page {
     open.add(p);
     document.body.append(p.host);
     fit();
+    paper();
     return p;
   }
   $(sel) {
@@ -107,10 +120,12 @@ export class Page {
   }
   show(v) {
     this.host.style.display = v ? "block" : "none";
+    paper();
   }
   close() {
     if (!open.delete(this)) return;
     this.host.remove();
+    paper();
     if (!open.size) window.removeEventListener("resize", fit);
     this.onClose?.();
   }

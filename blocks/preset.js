@@ -53,6 +53,27 @@ export async function start(scope) {
     d.flush();
     page?.close();
   });
+  let state = "", fade;
+  const showState = () => {
+    const el = page?.$("#saved");
+    if (el) {
+      el.textContent = state === "bad" ? "没有保存成功" : "已保存";
+      el.className = state;
+    }
+  };
+  d.onSaved((ok) => {
+    clearTimeout(fade);
+    state = ok ? "ok" : "bad";
+    showState();
+    if (ok) fade = setTimeout(() => {
+      state = "";
+      showState();
+    }, 3500);
+  });
+  scope.add(() => {
+    clearTimeout(fade);
+    d.onSaved(null);
+  });
   const later = () => {
     if (page && !over && !page.layer) draw();
   };
@@ -145,22 +166,25 @@ export async function start(scope) {
     p.$("main").innerHTML = `<div class="skyline pSky"><div class="status">プリセット<span>${pad(all.indexOf(name) + 1)} / ${pad(all.length)}</span></div><button class="pName" data-a="names" aria-label="切换预设"><strong class="cut">${esc(name)}</strong>${icon("down")}<small>${esc(vname(d.memo(name).ver))}</small></button></div>
 <div class="pTools"><button data-a="copy">${icon("merge")}从其他预设添加</button><button data-a="update">${icon("refresh")}更新当前预设</button></div>
 <button class="pParam" data-a="params">${TUNE}生成参数<small>${esc(small())}</small>${icon("right")}</button>
-<div class="pHead"><b>提示词</b><small>プロンプト</small><button aria-label="搜索" data-a="find">${icon("search")}</button><button aria-label="新增条目" data-a="add">${icon("plus")}</button></div>
+<div class="pHead"><b>提示词</b><small>プロンプト</small><span id="saved" aria-live="polite"></span><button aria-label="搜索" data-a="find">${icon("search")}</button><button aria-label="新增条目" data-a="add">${icon("plus")}</button></div>
 ${finding ? `<input type="search" id="q" placeholder="搜索名称或正文" value="${esc(query)}">` : ""}<div id="rows"></div>`;
     p.$(".skyline").style.setProperty("--pic", picCss("preset:" + name));
+    showState();
     list();
     p.$(".pg").scrollTop = top;
   }
   function list() {
+    const pg = page.$(".pg"), top = pg.scrollTop;
     const q = query.trim().toLowerCase(), tags = d.marks();
-    page.$("#rows").innerHTML = view().map((s, i) => {
+    page.$("#rows").innerHTML = view().map((s, i, all) => {
       const k = key(s, i), show = !s.name || opened.has(k) || !!q;
       const items = s.items.filter((x) => !q || (title(x.p) + " " + (x.p.content || "")).toLowerCase().includes(q));
       if (q && !items.length) return "";
       const rows = show ? items.map((x) => `<div class="pEntry${x.on ? "" : " off"}"><div class="pCaption"><span class="cut">${esc(title(x.p))}</span>${tags[x.id] ? `<em class="cut">${esc(tags[x.id])}</em>` : ""}</div><button aria-label="编辑 ${esc(title(x.p))}" data-a="edit" data-id="${esc(x.id)}">${icon("pen")}</button>${d.canToggle(x.p) ? `<button class="sw" role="switch" aria-checked="${x.on}" aria-label="启用 ${esc(title(x.p))}" data-a="sw" data-id="${esc(x.id)}"><i></i></button>` : '<span class="sw"></span>'}</div>`).join("") : "";
-      return `<div class="pBlock">${s.name ? `<button class="pGroup" aria-expanded="${show}" data-a="fold" data-k="${esc(k)}">${icon(show ? "down" : "right")}<span class="cut">${esc(s.name)}</span><small></small></button>` : ""}${rows}</div>`;
+      return `<div class="pBlock">${s.name ? `<button class="pGroup" aria-expanded="${show}" data-a="fold" data-k="${esc(k)}">${icon(show ? "down" : "right")}<span class="cut">${esc(s.name)}</span><small></small></button>` : all.length > 1 ? '<div class="pLoose">不在分组里</div>' : ""}${rows}</div>`;
     }).join("") || '<p class="empty">没有找到相关条目</p>';
     count();
+    pg.scrollTop = top;
   }
   function count() {
     const by = new Map(view().map((s, i) => [key(s, i), s]));
@@ -602,7 +626,7 @@ ${size || !a.length ? `<div class="jLine jFoot"><button data-a="cancel">取消</
       const r = d.merge(pl, ch);
       return positioned ? { ...r, list: positioned, loose: [] } : r;
     };
-    const state = (x) => x.on ? "开启" : "关闭";
+    const state2 = (x) => x.on ? "开启" : "关闭";
     const end = () => {
       root.remove();
       over = null;
@@ -624,9 +648,9 @@ ${size || !a.length ? `<div class="jLine jFoot"><button data-a="cancel">取消</
 ${pl.tasks.map((t, i) => `<button class="uRow" data-a="task" data-i="${i}"><i class="uType">${icon(ch[t.id] ? "check" : t.kind === "gone" ? "plus" : t.kind === "del" || t.kind === "lost" ? "minus" : "pen")}</i><span>${esc(tname(t))}<small>${esc(why(t))}</small></span><em>${ch[t.id] ? LAB[ch[t.id].type] : t.kind === "both" ? "对照" : "选择"}</em>${icon("right")}</button>`).join("") || '<p class="note" style="margin-top:12px">没有冲突</p>'}
 ${need ? `<button class="uRow" data-a="move"><i class="uType">${icon("arrow")}</i><span>${all(loose)}<small>原来相邻的条目已移除，请重新放置</small></span>${icon("right")}</button>` : ""}
 <div class="uHead">自动处理 <small>変更点</small></div>
-${sum("沿用我的开关", pl.existing.length + " 条", pl.existing.map(({ x, a }) => `<div>${esc(title(a.p))}　${state(x)}${a.on !== x.on ? "　·　作者默认" + state(a) : ""}</div>`).join(""))}
+${sum("沿用我的开关", pl.existing.length + " 条", pl.existing.map(({ x, a }) => `<div>${esc(title(a.p))}　${state2(x)}${a.on !== x.on ? "　·　作者默认" + state2(a) : ""}</div>`).join(""))}
 ${sum("保留个人内容", pl.extra.length + pl.mineOnly.length + " 条", `个人添加　${all(pl.extra)}<br>仅自己修改　${all(pl.mineOnly)}<br>个人标记跟着保留的条目走。`)}
-${sum("跟随作者更新", `新增 ${pl.added.length}　修改 ${pl.follow.length}`, [...pl.added.map((x) => [x, "新增 · " + state(x)]), ...pl.follow.map((x) => [x, "修改"])].map(([x, s]) => `<div class="uList"><b>${esc(title(x.p))}</b>　${s}
+${sum("跟随作者更新", `新增 ${pl.added.length}　修改 ${pl.follow.length}`, [...pl.added.map((x) => [x, "新增 · " + state2(x)]), ...pl.follow.map((x) => [x, "修改"])].map(([x, s]) => `<div class="uList"><b>${esc(title(x.p))}</b>　${s}
 ${esc((x.p.content || "").slice(0, 600))}</div>`).join("") || "无")}
 ${sum("生成参数与排序", "跟随新版", pl.params.map((x) => `${x.name}　${esc(x.a)} → ${esc(x.b)}`).join("<br>") + "<br>站点和密钥不变。<br>个人条目尽量跟随原来相邻的条目。")}
 </div></div><div class="uBottom"><div class="note">更新前自动备份</div><button class="jBlack" data-a="next">${n ? "继续处理" : need ? "重新放置" : "预览结果"} ${icon("right")}</button></div>`;
@@ -648,14 +672,14 @@ ${sum("生成参数与排序", "跟随新版", pl.params.map((x) => `${x.name}�
         return;
       }
       if (t.kind !== "both") {
-        p.sheet(tname(t), `<p class="note">${{ del: "作者在新版中移除了这条。保留后仍可使用。", lost: "可能是你自己加的，也可能是作者移除的。", gone: "加回来的话，开关按作者默认，现在是" + state(t.x) + "。" }[t.kind]}</p><div class="pBody">${esc(t.x.p.content || "（没有正文）")}</div>${btns(0, 0, t.kind === "gone" ? "不加" : "不要了", t.kind === "gone" ? "加回来" : "保留这条")}`, acts("remove", "keep"));
+        p.sheet(tname(t), `<p class="note">${{ del: "作者在新版中移除了这条。保留后仍可使用。", lost: "可能是你自己加的，也可能是作者移除的。", gone: "加回来的话，开关按作者默认，现在是" + state2(t.x) + "。" }[t.kind]}</p><div class="pBody">${esc(t.x.p.content || "（没有正文）")}</div>${btns(0, 0, t.kind === "gone" ? "不加" : "不要了", t.kind === "gone" ? "加回来" : "保留这条")}`, acts("remove", "keep"));
         return;
       }
       const show = (x) => t.fields.map((f) => {
         const v = x.p[f] ?? d.F[f] ?? "";
         return f === "content" ? esc(v) || "（空）" : `${d.FNAME[f]}：${esc(f === "role" ? role(v) : f === "injection_position" ? v === 1 ? "聊天中指定深度" : "按列表顺序" : typeof v === "boolean" ? v ? "是" : "否" : v)}`;
       }).join("\n");
-      p.sheet(tname(t), `<p class="note">无论选择哪一版，开关都保持${state(t.x)}。</p><span class="lab">我的</span><div class="uText">${show(t.x)}</div><span class="lab">作者新版</span><div class="uText">${show(t.a)}</div>${btns(0, 0, "用我的", "用新版")}${t.fields.includes("content") ? '<button class="uMerge" data-a="m">自己合并</button>' : ""}`, {
+      p.sheet(tname(t), `<p class="note">无论选择哪一版，开关都保持${state2(t.x)}。</p><span class="lab">我的</span><div class="uText">${show(t.x)}</div><span class="lab">作者新版</span><div class="uText">${show(t.a)}</div>${btns(0, 0, "用我的", "用新版")}${t.fields.includes("content") ? '<button class="uMerge" data-a="m">自己合并</button>' : ""}`, {
         ...acts("mine", "author"),
         m() {
           const el = p.sheet("合并正文", `<span class="lab">作者新版</span><div class="pBody">${esc(t.a.p.content || "")}</div><span class="lab">从我的正文开始编辑</span><textarea>${esc(ch[t.id]?.body ?? t.x.p.content ?? "")}</textarea>${btns(0, 0, "返回对照", "使用合并结果")}`, { a: () => task(i), b: () => choose(t, "edit", el.querySelector("textarea").value) });
@@ -682,7 +706,7 @@ ${sum("生成参数与排序", "跟随新版", pl.params.map((x) => `${x.name}�
         const r = res();
         if (r.loose.length) return move();
         const tag = d.marks();
-        p.sheet("更新后的样子", `<p class="note">点名称可以看最终正文。确认后在原位置更新，列表里还是一套。</p><p class="note">${pl.params.map((x) => `${x.name} ${esc(x.b)}`).join("　")}</p>${d.sections(r.list, r.nameOf).map((s, i, a) => `<div class="uHead">${esc(s.name || (a.length > 1 ? "不在分组里" : "提示词"))}<em>${s.items.filter((x) => x.on).length} / ${s.items.length}</em></div>${s.items.map((x) => `<details><summary><span class="cut">${esc(title(x.p))}</span><small>${esc(x.x && tag[x.x.id] || "")}　${state(x)}</small></summary><div class="uText">${esc(x.p.content || "（没有正文）")}</div></details>`).join("")}`).join("")}<div class="btns"><button class="black" data-a="ok">备份并更新</button></div>`, {
+        p.sheet("更新后的样子", `<p class="note">点名称可以看最终正文。确认后在原位置更新，列表里还是一套。</p><p class="note">${pl.params.map((x) => `${x.name} ${esc(x.b)}`).join("　")}</p>${d.sections(r.list, r.nameOf).map((s, i, a) => `<div class="uHead">${esc(s.name || (a.length > 1 ? "不在分组里" : "提示词"))}<em>${s.items.filter((x) => x.on).length} / ${s.items.length}</em></div>${s.items.map((x) => `<details><summary><span class="cut">${esc(title(x.p))}</span><small>${esc(x.x && tag[x.x.id] || "")}　${state2(x)}</small></summary><div class="uText">${esc(x.p.content || "（没有正文）")}</div></details>`).join("")}`).join("")}<div class="btns"><button class="black" data-a="ok">备份并更新</button></div>`, {
           async ok() {
             p.hideSheet();
             if (await work(() => d.apply(pl, r, ver))) {

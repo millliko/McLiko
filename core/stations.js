@@ -185,6 +185,7 @@ export async function switchTo(id, wantModel) {
   check(p);
   const my = ++turn, src = sourceOf(p), c = ctx(), o = oai(), m = memo(id), pick = wantModel || m.active || p.model;
   const wasSrc = o.chat_completion_source, wasMain = c.mainApi;
+  const blank = src === "custom" && !pick && !sameSite(p);
   st.cancelStatusCheck?.("McLiko 换站");
   if (src === "custom" && oa.restoreCustomConnection && (p["custom-connection"] || o.custom_provider_state?.active)) {
     const snap = cp.getProfileCustomConnection(p) ?? cp.resolveLegacyCustomConnection(o, p);
@@ -195,6 +196,7 @@ export async function switchTo(id, wantModel) {
       $("#chat_completion_source").val(src);
       oa.restoreCustomConnection(snap);
       if (pick) applyModel(src, pick);
+      else if (blank) applyModel(src, "");
       oa.commitCustomConnection(old);
     } finally {
       release();
@@ -205,6 +207,7 @@ export async function switchTo(id, wantModel) {
     if (src === "custom") {
       $("#custom_api_url_text").val(p["api-url"]).trigger("input");
       if (pick) applyModel(src, pick);
+      else if (blank) applyModel(src, "");
     }
     o.chat_completion_source = src;
     $("#chat_completion_source").val(src);

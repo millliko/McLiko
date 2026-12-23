@@ -21,6 +21,8 @@ body.mcl-white:not(.mcl-native-top) #mcl-top{background:#fff}
 #mcl-top small{display:flex;align-items:center;gap:5px;font-size:11px;letter-spacing:.9px;line-height:14px;color:#8a8a8a;max-width:100%}
 #mcl-top small span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mcl-top small i{width:4px;height:4px;border-radius:50%;background:#333;flex:none}
+html.mcl-paper,html.mcl-paper body,html:has(>body.mcl-chat.mcl-white),body.mcl-chat.mcl-white{background:#fff!important}
+html.mcl-paper #bg1,html.mcl-paper #bg_custom,body.mcl-chat.mcl-white #bg1,body.mcl-chat.mcl-white #bg_custom{visibility:hidden}
 body.mcl-chat #sheld{padding-bottom:0}
 body.mcl-chat.mcl-white #sheld{box-shadow:0 2px 0 #fff}
 body.mcl-chat #chat{border:0;box-shadow:none;text-shadow:none;scrollbar-width:none;padding:0}
@@ -52,7 +54,7 @@ body.mcl-chat #chat .mcl-on .del_checkbox,body.mcl-chat #chat .mcl-on .for_check
 .mcl-m button{appearance:none;-webkit-appearance:none;border:0;background:none;padding:0;margin:0;color:inherit;display:flex;align-items:center;justify-content:center;flex:none;cursor:pointer;touch-action:manipulation}
 .mcl-hh,.mcl-by,.mcl-en{font-family:var(--mcl-font);letter-spacing:.3px;color:var(--mcl-ink);user-select:none;-webkit-user-select:none}
 .mcl-hh{position:relative;height:186px}.mcl-user>.mcl-hh{height:134px}
-.mcl-im{position:absolute;left:0;top:0;right:134px;height:166px;border-radius:0 12px 34px 0;background:#ededed center 22%/cover no-repeat;filter:grayscale(1);opacity:.88}
+.mcl-im{position:absolute;left:0;top:0;right:134px;height:166px;border-radius:0 12px 34px 0;background:#ededed center 22%/cover no-repeat}
 .mcl-user .mcl-im{left:134px;right:0;height:116px;border-radius:12px 0 0 34px}
 .mcl-vt{position:absolute;right:24px;top:4px;display:flex;flex-direction:row-reverse;gap:9px}.mcl-user .mcl-vt{right:auto;left:24px;flex-direction:row}
 .mcl-vt>div,.mcl-se{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl;white-space:nowrap}
@@ -64,7 +66,7 @@ body.mcl-chat #chat .mcl-on .del_checkbox,body.mcl-chat #chat .mcl-on .for_check
 .mcl-se{position:absolute;right:26px;bottom:14px;background:#222;color:#fff;border-radius:5px;font-size:11px;letter-spacing:1px;line-height:13px;padding:5px 3px 4px}
 .mcl-user .mcl-se{right:auto;left:27px}
 .mcl-by{display:flex;align-items:center;height:46px;gap:9px;padding:0 17px 0 24px;font-size:13px}
-.mcl-by>img{width:26px;height:26px;border-radius:50%;object-fit:cover;filter:grayscale(1);flex:none;background:#eee;margin:0}
+.mcl-by>img{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;background:#eee;margin:0}
 .mcl-by>b{font-weight:400;letter-spacing:1.4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:26px}
 .mcl-g{font-size:11px;letter-spacing:.5px;color:#9a9a9a;white-space:nowrap;margin-right:auto;overflow:hidden;text-overflow:ellipsis}
 .mcl-by>button{width:27px;height:40px;color:#a8a8a8;margin-left:-9px}.mcl-g+button{margin-left:0}
@@ -78,9 +80,20 @@ body.mcl-chat #chat .mcl-on .del_checkbox,body.mcl-chat #chat .mcl-on .for_check
 body.mcl-chat #chat .mcl-on:not(.mcl-think) .mes_reasoning_details{display:none}
 body.mcl-chat #chat .mcl-on .mes_reasoning_details{margin:14px 24px 0;padding:11px 14px;background:#f7f7f7;border:0;border-radius:12px}
 body.mcl-chat #chat .mcl-on .mes_reasoning{font-family:var(--mcl-font);font-size:calc(var(--mainFontSize)*.88);line-height:1.9;color:#7d7d7d;background:none;border:0;padding:0;margin:0}
-body.mcl-chat #chat .mcl-on .mes_reasoning_header{background:none;border:0;padding:0;font-size:11px;color:#999}
+body.mcl-chat #chat .mcl-on .mes_reasoning_header_block{display:none}
+body.mcl-chat #chat .mcl-on .mes_reasoning_summary{display:flex;justify-content:flex-end;width:100%;margin:0;padding:0;pointer-events:none;list-style:none}
+body.mcl-chat #chat .mcl-on .mes_reasoning_actions{position:static;display:flex;justify-content:flex-end;gap:2px;margin:-5px -7px 2px 0;padding:0;pointer-events:auto;opacity:1;width:auto}
+body.mcl-chat #chat .mcl-on .mes_reasoning_actions>div{width:28px;height:28px;min-width:0;margin:0;padding:0;align-items:center;justify-content:center;background:none!important;border:0!important;box-shadow:none!important;border-radius:0;color:#a8a8a8;opacity:1;font-size:0;line-height:28px;text-align:center}
+body.mcl-chat #chat .mcl-on .mes_reasoning_actions>div::before{content:'';display:inline-block;vertical-align:middle;width:14px;height:14px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat}
+body.mcl-chat #chat .mcl-on .mes_reasoning_close_all{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 15l6-6 6 6'/%3E%3C/svg%3E")}
+body.mcl-chat #chat .mcl-on .mes_reasoning_copy{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 9h10v11H9zM15 9V5H5v11h4'/%3E%3C/svg%3E")}
+body.mcl-chat #chat .mcl-on .mes_reasoning_edit{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 19l1-4L16.500 4.500l3 3L9 18zM14.500 6.500l3 3'/%3E%3C/svg%3E")}
+body.mcl-chat #chat .mcl-on .mes_reasoning_edit_done{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.500l4.500 4.500L19 7.500'/%3E%3C/svg%3E")}
+body.mcl-chat #chat .mcl-on .mes_reasoning_delete{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7'/%3E%3C/svg%3E")}
+body.mcl-chat #chat .mcl-on .mes_reasoning_edit_cancel{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")}
 body.mcl-chat #chat .mcl-on .mes_text{padding:18px 24px 0;margin:0;max-width:none}
 body.mcl-chat #chat .mcl-on .mes_text>p{font-family:var(--mcl-font);line-height:2.05;letter-spacing:.5px;color:#333;margin:0 0 16px;text-indent:2em}
+body.mcl-chat #chat .mcl-on .mes_text>p.mcl-s{text-indent:calc(2em - var(--mcl-s))}
 body.mcl-chat #chat .mcl-on .mes_text>p.mcl-d{text-indent:0}
 body.mcl-chat #chat .mcl-on .mes_text>p q{color:var(--mcl-ink);text-decoration:underline;text-decoration-color:#d2d2d2;text-decoration-thickness:1px;text-underline-offset:6px}
 body.mcl-chat #chat .mcl-on .mes_text>p em{color:#777}
