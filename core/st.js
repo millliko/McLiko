@@ -19,6 +19,8 @@ const DEFAULTS = {
   images: {},
   binds: {},
   pins: [],
+  chatPins: [],
+  pinOpen: {},
   newest: true,
   stations: {},
   lastModel: {},
