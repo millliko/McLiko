@@ -9,7 +9,7 @@ const api = async (path) => {
   return r.json();
 };
 const read = (url, o) => fetch(url, o).then((r) => r.ok ? r.json() : null).catch(() => null);
-const pack = (m) => ({ version: String(m?.version || ""), date: String(m?.date || ""), notes: (Array.isArray(m?.notes) ? m.notes : []).map(String).slice(0, 20) });
+const pack = (m) => ({ version: String(m?.version || ""), date: String(m?.date || ""), notes: (Array.isArray(m?.notes) ? m.notes : []).map(String).slice(0, 100) });
 const mine = async () => pack(await read(new URL("../manifest.json", import.meta.url), { cache: "no-cache" }));
 async function remote(url) {
   const m = /github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url || "");
@@ -110,12 +110,23 @@ export async function open({ auto = false, onChange } = {}) {
       card = null;
       onChange?.();
     } });
-    p.app.innerHTML = '<div class="sd" data-a="later"></div><div class="cd"><canvas class="bg" aria-hidden="true"></canvas><div class="pv"></div><div class="in"><div class="tt" role="status"></div><div class="vr"></div><div class="ls"></div><button class="a" data-a="go"></button><button class="b" data-a="later"></button></div></div>';
+    p.app.innerHTML = '<div class="sd" data-a="later"></div><div class="cd"><canvas class="bg" aria-hidden="true"></canvas><div class="pv"></div><div class="in"><div class="tt" role="status"></div><div class="vr"></div><div class="bx"><div class="ls" tabindex="0"></div><i class="sc" hidden></i></div><button class="a" data-a="go"></button><button class="b" data-a="later"></button></div></div>';
     let st = "", why = "", shown = "";
     const cd = p.$(".cd"), a = p.$(".a"), b = p.$(".b");
+    const ls = p.$(".ls"), sc = p.$(".sc");
+    const bar = () => {
+      const h = ls.clientHeight, all = ls.scrollHeight, over = all - h > 1;
+      sc.hidden = !over;
+      if (!over) return;
+      const n = Math.max(28, h * h / all);
+      sc.style.height = n + "px";
+      sc.style.transform = `translateY(${Math.min(1, Math.max(0, ls.scrollTop / (all - h))) * (h - n)}px)`;
+    };
+    ls.addEventListener("scroll", bar, { passive: true });
     const fit = () => {
-      p.$(".ls").style.maxHeight = Math.max(72, p.host.offsetHeight - 400) + "px";
+      p.$(".bx").style.height = Math.max(72, Math.min(182, p.host.offsetHeight - 400)) + "px";
       paint(cd);
+      bar();
     };
     async function check(byHand) {
       const was = st;
