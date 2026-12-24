@@ -14,15 +14,21 @@ async function css(name) {
   }
 }
 const open = new Set();
-function tall() {
-  const h2 = window.innerHeight, gap = screen.height - h2;
-  if (!navigator.standalone || window.innerWidth > window.innerHeight || gap < 1 || gap > 100) return h2;
+const inset = (side) => {
   const d = document.createElement("div");
-  d.style.cssText = "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-top)";
+  d.style.cssText = `position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-${side})`;
   document.documentElement.append(d);
-  const under = parseFloat(getComputedStyle(d).paddingTop) > 0;
+  const n = parseFloat(getComputedStyle(d).paddingTop) || 0;
   d.remove();
-  return under ? screen.height : h2;
+  return n;
+};
+const BAR = { 812: 50, 844: 47, 852: 59, 874: 62, 896: 48, 926: 47, 932: 59, 956: 62 };
+export function tall() {
+  const h2 = window.innerHeight, gap = screen.height - h2;
+  if (!navigator.standalone || window.innerWidth > h2 || gap > 100) return h2;
+  const under = inset("top") > 0;
+  if (gap >= 1) return under ? screen.height : h2;
+  return under || window.innerWidth > 500 ? h2 : h2 - (inset("bottom") > 0 ? BAR[screen.height] || 62 : 20);
 }
 const size = () => ({ w: window.innerWidth, h: tall() });
 function fit() {
@@ -33,6 +39,13 @@ function fit() {
   }
 }
 const paper = () => document.documentElement.classList.toggle("mcl-paper", [...open].some((p) => !p.clear && p.host.style.display !== "none"));
+const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
+const EASE = { duration: 750, easing: "cubic-bezier(.3,.75,.2,1)", fill: "both" }, FULL = { clipPath: "inset(0px 0px 0px 0px round 0px)" };
+let seed = null;
+export function growFrom(el, round = 18) {
+  const b = el.getBoundingClientRect();
+  seed = { at: Date.now(), box: { clipPath: `inset(${b.top}px ${Math.max(0, window.innerWidth - b.right)}px ${Math.max(0, tall() - b.bottom)}px ${b.left}px round ${round}px)` } };
+}
 const SWALLOW = ["keydown", "keyup", "keypress", "click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "touchmove", "input", "change", "wheel"];
 export class Page {
   static async create(o) {
@@ -60,6 +73,13 @@ export class Page {
     document.body.append(p.host);
     fit();
     paper();
+    if (seed && !o.clear) {
+      if (Date.now() - seed.at < 4e3 && !still()) {
+        p.seed = seed.box;
+        p.host.animate([p.seed, FULL], { ...EASE, fill: "backwards" });
+      }
+      seed = null;
+    }
     return p;
   }
   $(sel) {
@@ -128,7 +148,14 @@ export class Page {
   }
   close() {
     if (!open.delete(this)) return;
-    this.host.remove();
+    const host = this.host;
+    if (this.seed && host.style.display !== "none" && !still()) {
+      host.inert = true;
+      host.style.pointerEvents = "none";
+      for (const e of this.app.children) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: "both" });
+      host.animate([FULL, this.seed], EASE);
+      setTimeout(() => host.remove(), 740);
+    } else host.remove();
     paper();
     if (!open.size) window.removeEventListener("resize", fit);
     this.onClose?.();

@@ -30,7 +30,7 @@ export const app = {
   openCenter
 };
 const themeName = () => ctx().powerUserSettings.theme || "";
-const themeCss = () => (ctx().powerUserSettings.custom_css || "").trim();
+const themeCss = () => ctx().powerUserSettings.custom_css_enabled === false ? "" : (ctx().powerUserSettings.custom_css || "").trim();
 function dormant() {
   return !!themeCss() && settings().coexist[themeName()] !== "mcliko";
 }

@@ -1,4 +1,5 @@
 import { ctx, stModule, settings, save, who, whoName, inChat } from "./st.js";
+import { drive, el, through } from "./themes.js";
 let P = {}, S = {};
 export async function ready() {
   P = await stModule("/scripts/personas.js");
@@ -70,6 +71,7 @@ export function use(id, lock = false) {
       u[id] = { ...u[id], at: Date.now() };
       save();
     }
+    said();
   });
   chain = job.catch(() => {
   });
@@ -87,7 +89,12 @@ async function upload(blob, id) {
   fresh[id] = Date.now();
   for (const i of document.querySelectorAll(".mes img")) if ((i.getAttribute("src") || "").startsWith(url)) i.src = face(id);
 }
+export const changes = new Set();
+const said = () => {
+  for (const f of changes) f();
+};
 const tell = async (name, ...a) => {
+  said();
   const c = ctx(), e = (c.eventTypes || c.event_types)?.[name];
   if (e) await c.eventSource.emit(e, ...a);
 };
@@ -121,4 +128,33 @@ export async function create({ name, text, blob, from }) {
   save();
   await P.getUserAvatars(true, id);
   return id;
+}
+export const LINKS = [["default", "默认"], ["character", "角色"], ["chat", "聊天"]];
+export const linked = (t) => !!P.isPersonaLocked?.(t);
+export const canLink = (t) => t === "default" || (t === "chat" ? inChat() : !!who());
+export const link = (t, on) => t === "chat" ? pin(on) : hush(() => P.setPersonaLockState(on, t));
+const AT = { 9: "无（已禁用）", 0: "在提示词管理器中", 2: "作者注释的顶部", 3: "作者注释的底部", 4: "聊天的特定深度" };
+export const places = () => [...el("persona_description_position")?.options || []].map((o) => [o.value, AT[o.value] || o.textContent.trim()]);
+export const place = () => ({ at: String(pu().persona_description_position ?? 0), depth: pu().persona_description_depth ?? 2, role: String(pu().persona_description_role ?? 0) });
+export function setPlace(k, v) {
+  drive({ at: "persona_description_position", depth: "persona_depth_value", role: "persona_depth_role" }[k], v);
+  said();
+}
+export async function remove() {
+  const id = now(), b = document.getElementById("persona_delete_button");
+  if (!b) throw new Error("没有找到原版的删除");
+  await through(b);
+  for (let i = 0; i < 100 && now() === id; i++) await new Promise((r) => setTimeout(r, 50));
+  const s = settings();
+  if (!pu().personas[id]) {
+    delete s.meUsed[id];
+    delete s.meBooks[id];
+    delete s.picks.me[id];
+    save();
+  }
+  said();
+}
+export async function roll() {
+  const a = await list(), s = settings().meSort;
+  return s === "recent" ? a : a.sort((x, y) => (s === "za" ? -1 : 1) * x.name.localeCompare(y.name, "zh"));
 }

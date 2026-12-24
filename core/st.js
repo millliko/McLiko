@@ -38,6 +38,11 @@ const DEFAULTS = {
   presets: {},
   follow: true,
   formats: {},
+  newer: {},
+  bgUsed: [],
+  bgSort: "az",
+  meSort: "recent",
+  unsaved: "",
   update: { day: "", seen: "", next: null }
 };
 export function settings() {

@@ -1,3 +1,6 @@
+import { discover } from "./discover.js";
+import { quiet, here } from "../core/regex.js";
+import { mine } from "./my.js";
 import { ctx, settings, save, stModule, who, inChat, toast, generating } from "../core/st.js";
 import { esc, icon, LOGO, FLOWER, plain } from "../core/ui.js";
 import { Page } from "../core/page.js";
@@ -130,14 +133,14 @@ export async function start(scope, app) {
     i.at = i.files[0]?.at || 0;
   };
   async function load() {
-    const my = ++loadSeq, asked = pins.body();
+    const my2 = ++loadSeq, asked = pins.body();
     if (!settings().newest) max = 1e6;
     loading = true;
     try {
       const r = await post("/api/chats/recent", { max, pinned: asked });
       if (!r.ok) throw new Error("读取会话失败 " + r.status);
       const got = await r.json(), raw = Array.isArray(got) ? got : [];
-      if (my !== loadSeq) return;
+      if (my2 !== loadSeq) return;
       const map = new Map();
       for (const q of raw) {
         const key = q.avatar ? "char:" + q.avatar : q.group ? "group:" + q.group : "";
@@ -157,7 +160,7 @@ export async function start(scope, app) {
         if (more && i.group) i.n = Math.max(i.n, groupOf(i.key).chats?.length || 0);
         tidy(i);
       }
-      if (more) await Promise.race([counts(all, my), new Promise((res) => setTimeout(res, 900))]);
+      if (more) await Promise.race([counts(all, my2), new Promise((res) => setTimeout(res, 900))]);
       const set = new Set(pins.list().map((x) => pid(x.key, x.file)));
       for (const i of all) if (i.n > i.files.length && i.files.every((f) => set.has(pid(i.key, f.file)))) await rest(i);
       ghosts.clear();
@@ -172,19 +175,19 @@ export async function start(scope, app) {
       }
       const o = map.get(expanded);
       if (o) await rest(o);
-      if (my !== loadSeq) return;
+      if (my2 !== loadSeq) return;
       items = all.sort((a, b) => b.at - a.at);
       note = "";
     } finally {
-      if (my === loadSeq) loading = false;
+      if (my2 === loadSeq) loading = false;
     }
     paint();
     fill();
   }
-  async function counts(all, my) {
+  async function counts(all, my2) {
     const left = all.filter((i) => i.avatar);
     await Promise.all(Array.from({ length: 8 }, async () => {
-      for (let i; (i = left.shift()) && my === loadSeq; ) try {
+      for (let i; (i = left.shift()) && my2 === loadSeq; ) try {
         const n = (await names(i.key)).size;
         if (n > i.n) {
           i.n = n;
@@ -193,7 +196,7 @@ export async function start(scope, app) {
       } catch {
       }
     }));
-    if (late && my === loadSeq) {
+    if (late && my2 === loadSeq) {
       late = false;
       paint();
     }
@@ -315,10 +318,10 @@ export async function start(scope, app) {
     });
   }
   function steady(el, fn) {
-    const id = el.closest("[data-row]")?.dataset.row, box = page.$("#panel") || page.$("#list"), find2 = () => id && [...box.querySelectorAll("[data-row]")].filter((x) => x.dataset.row === id).at(-1);
-    const a = find2()?.getBoundingClientRect().top;
+    const id = el.closest("[data-row]")?.dataset.row, box = page.$("#panel") || page.$("#list"), find3 = () => id && [...box.querySelectorAll("[data-row]")].filter((x) => x.dataset.row === id).at(-1);
+    const a = find3()?.getBoundingClientRect().top;
     fn();
-    const b = find2()?.getBoundingClientRect().top;
+    const b = find3()?.getBoundingClientRect().top;
     if (a !== void 0 && b !== void 0) box.scrollTop += b - a;
   }
   const calm = () => {
@@ -328,7 +331,6 @@ export async function start(scope, app) {
   };
   let turning = null, people = null, own = null, making = null;
   const MSG = `<header class="mk"><div class="h"><div ${B} data-a="menu" aria-label="菜单"><img class="p" id="me" alt="" style="width:26px;height:26px"></div><span>${LOGO}</span><div ${B} data-a="write" aria-label="新对话">${svg(I.write, 16, 1.5)}</div></div></header><div id="list" class="mk"></div>`;
-  const LINKS = { 2: [["世界书", "world"], ["扩展", "ext"]], 3: [["人设", "persona"], ["背景", "bg"], ["用户设置", "user"]] };
   function fillPage(n, i) {
     n.className = "pg p" + i;
     if (!i) {
@@ -341,18 +343,29 @@ export async function start(scope, app) {
         else favX = e.target.scrollLeft;
       }, { passive: true, capture: true });
     } else if (i === 1) people.show(n);
-    else n.innerHTML = `<div class="t0"><b>${JP[i]}</b><small>${LABELS[i]}</small></div>` + LINKS[i].map(([t, k]) => `<button class="go" data-a="go2" data-to="${k}">${t}${icon("right")}</button>`).join("");
+    else if (i === 2) find2.show(n);
+    else {
+      my.show(n, to);
+      to = void 0;
+    }
   }
   function order(n, i) {
     if (i === 1) return people.order();
-    const a = i ? [[n.querySelector(".t0"), 0.34]] : [[n.querySelector("header"), 0.36], [n.querySelector(".t"), 0.34], [n.querySelector(".q"), 0.3]];
-    const rest2 = i ? [...n.querySelectorAll(".go")] : [n.querySelector("#fv"), n.querySelector(".g"), ...n.querySelectorAll("#ls>*")], H = n.clientHeight;
+    if (i === 2) return find2.order();
+    if (i === 3) return my.order();
+    const a = [[n.querySelector("header"), 0.36], [n.querySelector(".t"), 0.34], [n.querySelector(".q"), 0.3]];
+    const rest2 = [n.querySelector("#fv"), n.querySelector(".g"), ...n.querySelectorAll("#ls>*")], H = n.clientHeight;
     return a.concat(rest2.filter((e) => e && e.getBoundingClientRect().top < H).map((e, k) => [e, Math.max(0.03, 0.27 - k * 0.03)]));
   }
   let keepY = 0, goSeq = 0;
   async function go(i) {
-    const my = ++goSeq;
+    const my2 = ++goSeq;
     if (!page || i === section) return;
+    if (section === 3 && !await my.leave()) {
+      if (page) w.reset(3);
+      return;
+    }
+    if (!page || my2 !== goSeq) return;
     page.$("#panel")?.remove();
     turning?.();
     if (i === 1 && !people) {
@@ -373,7 +386,7 @@ export async function start(scope, app) {
         }
         return;
       }
-      if (my !== goSeq) return;
+      if (my2 !== goSeq) return;
     }
     const main = page.$(".home"), o = page.$(".pg"), n = document.createElement("div"), from = section;
     if (!from) keepY = page.$("#list").scrollTop;
@@ -385,6 +398,8 @@ export async function start(scope, app) {
       e.removeAttribute("id");
     });
     if (from === 1) people.hide();
+    if (from === 2) find2.hide();
+    if (from === 3) my.hide();
     fillPage(n, i);
     const end = () => {
       clearTimeout(t);
@@ -448,11 +463,11 @@ export async function start(scope, app) {
       dirty = true;
     }
   }
-  const seeMove = (key, old, to) => {
+  const seeMove = (key, old, to2) => {
     const o = settings().pinOpen;
     if (o[pid(key, old)]) {
       delete o[pid(key, old)];
-      if (to) o[pid(key, to)] = 1;
+      if (to2) o[pid(key, to2)] = 1;
       save();
     }
   };
@@ -473,14 +488,14 @@ export async function start(scope, app) {
     }
     const id = () => c().characters.findIndex((x) => x.avatar === key.slice(5)), was = ch?.chat === file;
     await fn({ characterId: ch ? String(id()) : void 0, groupId: g ? String(g.id) : void 0, oldFileName: file, newFileName: name, loader: false });
-    const after = await names(key), to = [...after].find((x) => !before.has(x));
-    if (!to || after.has(file)) {
+    const after = await names(key), to2 = [...after].find((x) => !before.has(x));
+    if (!to2 || after.has(file)) {
       toast("没有改成，名字还是原来的。", "error");
       return false;
     }
-    if (was) await script.updateRemoteChatName(id(), to);
-    pins.move(old, key, file, to);
-    seeMove(key, file, to);
+    if (was) await script.updateRemoteChatName(id(), to2);
+    pins.move(old, key, file, to2);
+    seeMove(key, file, to2);
     toast("名字改好了。", "success");
     return true;
   });
@@ -576,6 +591,8 @@ export async function start(scope, app) {
         if (page) {
           page.show(true);
           if (section === 1) people?.refresh();
+          else if (section === 2) find2.again();
+          else if (section === 3) my.again();
           else if (!section) load().catch(console.error);
           back?.();
         }
@@ -584,20 +601,35 @@ export async function start(scope, app) {
     guard.observe(content, { attributes: true, attributeFilter: ["class"] });
   }
   scope.add(() => guard?.disconnect());
-  async function open() {
+  const find2 = discover({ scope, app, native }), my = mine({ scope, app, native, page: () => page });
+  let to;
+  async function openMine(tab) {
+    to = tab;
+    if (page) {
+      page.show(true);
+      if (section === 3) {
+        fillPage(page.$(".pg"), 3);
+      } else await go(3);
+      return;
+    }
+    await open(3);
+  }
+  async function open(at2 = 0) {
     if (page) {
       page.show(true);
       return;
     }
-    section = 0;
+    section = at2;
     expanded = "";
     filter = 0;
     max = STEP;
     lastRaw = -1;
     favX = keepY = 0;
     shown.clear();
-    const p = page = await Page.create({ id: "home", css: ["home", "contacts", "card", "side"], label: "消息", z: 3400, onClose: () => {
+    const p = page = await Page.create({ id: "home", css: ["home", "contacts", "card", "side", "discover", "my"], label: "消息", z: 3400, onClose: () => {
       turning = null;
+      find2.hide();
+      my.hide();
       own?.stop();
       own = people = making = null;
       page = null;
@@ -624,8 +656,9 @@ export async function start(scope, app) {
         e.target.click();
       }
     });
-    p.back = () => {
+    p.back = async () => {
       if (section === 1 && people?.back()) return;
+      if (section === 3 && !await my.leave()) return;
       if (p.$("#panel")) p.$("#panel").remove();
       else if (inChat()) hide();
     };
@@ -778,17 +811,23 @@ export async function start(scope, app) {
         };
         p.sheet("会话排序", ["最近优先", "最早优先"].map((s, i) => `<button class="ln" data-a="${i ? "old" : "new"}">${s}${settings().newest === !i ? icon("check") : ""}</button>`).join(""), { new: () => pick(true), old: () => pick(false) });
       },
-      go2: (t) => t.dataset.to === "world" && app.api("world") ? app.api("world").open() : native(t.dataset.to),
+      ...find2.acts,
+      ...my.acts,
+      "y-back": () => p.back(),
       async menu() {
         const side = app.api("api");
-        if (side) await side.openSide(p, { native, refresh: () => load() });
+        if (side) await side.openSide(p, { native, refresh: () => section === 3 ? my.again() : load() });
         else app.openCenter();
       }
     });
     note = "正在读取";
     items = [];
     more = false;
-    fillPage(p.$(".pg"), 0);
+    fillPage(p.$(".pg"), at2);
+    if (at2) {
+      w.reset(at2);
+      return;
+    }
     try {
       await load();
     } catch (e) {
@@ -811,7 +850,7 @@ export async function start(scope, app) {
   }
   follow(scope);
   scope.event("CHAT_CHANGED", () => {
-    if (opening) return;
+    if (opening || quiet.at && quiet.at === here()) return;
     if (inChat()) hide();
     else open();
   });
@@ -829,5 +868,5 @@ export async function start(scope, app) {
       scope.add(() => clearTimeout(t));
     }
   }
-  return { rename, chatPinned: (k, f) => pins.has(k, f), pinChat: (k, f, on) => pins.set(k, f, on), open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
+  return { mine: openMine, rename, chatPinned: (k, f) => pins.has(k, f), pinChat: (k, f, on) => pins.set(k, f, on), open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
 }

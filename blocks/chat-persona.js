@@ -9,6 +9,30 @@ import { rise } from "./chat-panel.js";
 const B = 'role="button" tabindex="0"', wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const DROPS = [[76, 18, 11, 0.95], [98, 42, 6, 0.5], [66, 62, 8, 0.75]].map(([x, y, w, o]) => `<div class="zr" style="right:${x}px;top:${y}px;width:${w}px;height:${(w * 1.46).toFixed(1)}px;opacity:${o}"></div>`).join("");
 const BLANK = { id: "", name: "", text: "", books: [] };
+export async function pickBooks(changed) {
+  await lore.ready();
+  const id = me.now(), s = await rise("persona-books", "绑定的世界书", `<div class="ht"><div><div class="hn">绑定的世界书</div><div class="hj">${esc(me.nameOf(id))}</div></div></div><label class="hf"><input type="search" placeholder="搜索世界书" aria-label="搜索世界书"></label><div class="hl"></div>`, { z: 3600, max: 460 });
+  const all = lore.names(), start = me.books(id).filter((n) => all.includes(n)), order = [...start, ...all.filter((n) => !start.includes(n)).sort((a, b) => a.localeCompare(b, "zh"))], input = s.$(".hf input");
+  const tag = (n, on) => on[0] === n ? "原版也看得到" : "";
+  const paint = () => {
+    const k = input.value.trim().toLowerCase(), on = me.books(id);
+    s.$(".hl").innerHTML = order.filter((n) => n.toLowerCase().includes(k)).map((n) => `<div class="hr${on.includes(n) ? "" : " no"}"><p>${esc(n)}</p><small>${tag(n, on)}</small><div class="hw" role="switch" tabindex="0" aria-checked="${on.includes(n)}" aria-label="${esc(n)}" data-a="sw" data-n="${esc(n)}"><i></i></div></div>`).join("") || `<div class="no">${k ? "没有找到" : "还没有世界书"}</div>`;
+  };
+  input.addEventListener("input", paint);
+  s.actions({
+    hide: () => s.hide(),
+    async sw(t) {
+      if (me.now() !== id) return s.hide();
+      const n = t.dataset.n, had = me.books(id), on = !had.includes(n), next = on ? [...had, n] : had.filter((x) => x !== n);
+      t.setAttribute("aria-checked", on);
+      t.closest(".hr").classList.toggle("no", !on);
+      await me.setBooks(next);
+      for (const e of s.$$(".hw")) e.previousElementSibling.textContent = tag(e.dataset.n, next);
+      changed();
+    }
+  });
+  paint();
+}
 export async function openPersona({ changed, relore, gone }) {
   await me.ready();
   const { getTokenCountAsync } = await stModule("/scripts/tokenizers.js");
@@ -181,31 +205,6 @@ export async function openPersona({ changed, relore, gone }) {
     draw();
     C.remove("zo");
   }
-  async function pickBooks() {
-    await lore.ready();
-    const id = me.now(), s = await rise("persona-books", "绑定的世界书", `<div class="ht"><div><div class="hn">绑定的世界书</div><div class="hj">${esc(me.nameOf(id))}</div></div></div><label class="hf"><input type="search" placeholder="搜索世界书" aria-label="搜索世界书"></label><div class="hl"></div>`, { z: 3600, max: 460 });
-    const all2 = lore.names(), start = me.books(id).filter((n) => all2.includes(n)), order = [...start, ...all2.filter((n) => !start.includes(n)).sort((a, b) => a.localeCompare(b, "zh"))], input = s.$(".hf input");
-    const tag = (n, on) => on[0] === n ? "原版也看得到" : "";
-    const paint2 = () => {
-      const k = input.value.trim().toLowerCase(), on = me.books(id);
-      s.$(".hl").innerHTML = order.filter((n) => n.toLowerCase().includes(k)).map((n) => `<div class="hr${on.includes(n) ? "" : " no"}"><p>${esc(n)}</p><small>${tag(n, on)}</small><div class="hw" role="switch" tabindex="0" aria-checked="${on.includes(n)}" aria-label="${esc(n)}" data-a="sw" data-n="${esc(n)}"><i></i></div></div>`).join("") || `<div class="no">${k ? "没有找到" : "还没有世界书"}</div>`;
-    };
-    input.addEventListener("input", paint2);
-    s.actions({
-      hide: () => s.hide(),
-      async sw(t) {
-        if (me.now() !== id) return s.hide();
-        const n = t.dataset.n, had = me.books(id), on = !had.includes(n), next = on ? [...had, n] : had.filter((x) => x !== n);
-        t.setAttribute("aria-checked", on);
-        t.closest(".hr").classList.toggle("no", !on);
-        await me.setBooks(next);
-        for (const e of s.$$(".hw")) e.previousElementSibling.textContent = tag(e.dataset.n, next);
-        books(cur());
-        relore();
-      }
-    });
-    paint2();
-  }
   async function add() {
     const n = me.nameOf(me.now()), s = await rise("persona-new", "新建人设", `<div class="ht"><div><div class="hn">新建人设</div><div class="hj">あたらしい、わたし</div></div></div><div class="hl pm"><div class="pl" ${B} data-a="blank">空白</div><div class="pl" ${B} data-a="copy"><p class="cut">复制「${esc(n)}」</p></div></div>`, { z: 3600 });
     const go = (d) => {
@@ -249,7 +248,10 @@ export async function openPersona({ changed, relore, gone }) {
       await me.pin(on);
       state();
     },
-    books: pickBooks,
+    books: () => pickBooks(() => {
+      books(cur());
+      relore();
+    }),
     manage: () => guard(() => {
       p.close();
       openNative("#persona-management-button", changed);

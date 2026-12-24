@@ -2,6 +2,7 @@ import { ctx, settings, save, toast, inChat } from "../core/st.js";
 import { esc, LOGO, icon } from "../core/ui.js";
 import { Page, openNative } from "../core/page.js";
 import * as upd from "./update.js";
+import * as skins from "../core/themes.js";
 import { copyCss } from "../core/loading.js";
 const ART = [
   '<path class="base" d="M5 11.4V22q0 2 2 2h14q2 0 2-2V11.4L14 3.4Z"/><path d="M2.2 14 12.6 4.3q1.4-1.4 2.8 0L25.8 14M19.5 7.8V5.4h2.6v5"/><path class="detail" d="M11 14h6v6h-6zM14 14v6m-3-3h6"/>',
@@ -35,18 +36,8 @@ const COVER = [`<svg class="print" viewBox="0 0 240 240"><defs><filter id="paper
 <g fill="#555" font-size="10" letter-spacing="1.5"><text x="23" y="30">ORIGINAL</text><text x="120" y="214" text-anchor="middle">SILLYTAVERN</text></g></svg>`];
 const CN = ["首页", "界面", "美化", "脚本", "搭配"], JP = ["ホーム", "画面", "テーマ", "スクリプト", "コーデ"];
 const RING = "M C L I K O　 ✧　 きせかえ　・　millliko　 ✧　 M C L I K O　 ✧　 きせかえ　・　millliko　 ✧";
-const STOCK = ["Dark Lite", "Dark V 1.0", "Azure", "Celestial Macaron", "Cappuccino"];
 const svg = (d, v = 24) => `<svg viewBox="0 0 ${v} ${v}" aria-hidden="true">${d}</svg>`;
-const power = () => ctx().powerUserSettings;
-const theme = () => power().theme || "";
-const hasCss = () => !!(power().custom_css || "").trim();
-const themes = () => [...document.querySelectorAll("#themes option")].map((o) => o.value).filter(Boolean);
-function active() {
-  const s = settings();
-  if (hasCss() && (!s.enabled || s.coexist[theme()] !== "mcliko")) return "t:" + theme();
-  if (s.enabled) return "mcl";
-  return theme() && !STOCK.includes(theme()) ? "t:" + theme() : "native";
-}
+const { STOCK, theme, active, names: themes } = skins, hasCss = () => !!skins.css();
 const label = (k) => k === "mcl" ? "默认界面" : k === "native" ? "酒馆原生" : k.slice(2) || "自定义 CSS";
 const kind = (k) => k === "mcl" ? 0 : k === "native" ? 2 : 1;
 const cover = (k) => COVER[kind(k)];
@@ -115,39 +106,12 @@ export async function open(app, tab = 0) {
     }
     show(now);
   };
-  const note = (k) => {
-    const s = settings();
-    s.recent = [k, ...s.recent.filter((x) => x !== k)].slice(0, 6);
-    save();
-  };
-  const setTheme = async (n) => {
-    globalThis.jQuery("#themes").val(n).trigger("change");
-    await new Promise((r) => setTimeout(r, 400));
-  };
   async function use(k) {
-    const s = settings(), was = now;
-    if (k === "mcl") {
-      if (hasCss()) s.coexist[theme()] = "mcliko";
-      await app.set(true);
-    } else if (k === "native") {
-      if (hasCss()) {
-        const to = STOCK.find((n) => themes().includes(n));
-        if (!to) {
-          toast("请到原版「用户设置」里选一个不带美化的主题。", "info");
-          return;
-        }
-        if (!await p.ask("恢复酒馆原生", `会把酒馆的主题从「${theme()}」换成自带的「${to}」。原来的美化还在列表里，随时能换回来。`, "恢复")) return;
-        await setTheme(to);
-      }
-      await app.set(false);
-    } else {
-      const n = k.slice(2);
-      s.coexist[n] = "theme";
-      save();
-      if (theme() !== n) await setTheme(n);
-      await app.refresh();
-    }
-    note(was);
+    const ok = await skins.use(app, k, {
+      lost: () => toast("请到原版「用户设置」里选一个不带美化的主题。", "info"),
+      ask: (to) => p.ask("恢复酒馆原生", `会把酒馆的主题从「${theme()}」换成自带的「${to}」。原来的美化还在列表里，随时能换回来。`, "恢复")
+    });
+    if (!ok) return;
     resync();
     if (now !== k && k !== "native") toast(`「${label(k)}」只改颜色，界面还是${label(now)}。`, "info");
   }
@@ -158,7 +122,7 @@ export async function open(app, tab = 0) {
   } }, () => mark(0));
   function ui() {
     const s = settings(), css = hasCss(), rest = app.dormant();
-    const sw = (id, on, name, note2, dis) => `<div class="set1${id === "all" ? " big" : ""}${dis ? " off" : ""}"><div>${name}<small>${note2}</small></div><button class="sw" role="switch" data-a="sw" data-id="${id}" aria-label="${name}" aria-checked="${!!on}"${dis ? " disabled" : ""}><i></i></button></div>`;
+    const sw = (id, on, name, note, dis) => `<div class="set1${id === "all" ? " big" : ""}${dis ? " off" : ""}"><div>${name}<small>${note}</small></div><button class="sw" role="switch" data-a="sw" data-id="${id}" aria-label="${name}" aria-checked="${!!on}"${dis ? " disabled" : ""}><i></i></button></div>`;
     p.sheet("界面", sw("all", s.enabled, "McLiko 默认界面", s.enabled ? "下面每一块可以单独开关" : "关着，酒馆是原来的样子") + Object.entries(app.DEF).map(([id, d]) => sw(id, s.blocks[id], d.name, app.failed(id) ? "没有启动成功，这一块保持原版" : s.enabled && s.blocks[id] && d.visual && rest ? "正在用美化，先休息" : d.note, !s.enabled)).join("") + (css ? `<span class="note" style="display:block;margin:16px 0 0">你正在用美化「${esc(label("t:" + theme()))}」，它和 McLiko 会改同样的地方</span>${[["theme", "用这套美化"], ["mcliko", "用 McLiko 界面"]].map(([v, n]) => `<button class="ln" data-a="co" data-v="${v}" aria-pressed="${(s.coexist[theme()] || "theme") === v}">${n}${(s.coexist[theme()] || "theme") === v ? icon("check") : ""}</button>`).join("")}` : "") + '<div class="btns"><button class="soft" data-a="all0">全部恢复原版</button></div>', {
       async sw(t) {
         const id = t.dataset.id, on = t.getAttribute("aria-checked") !== "true";

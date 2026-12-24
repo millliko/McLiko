@@ -133,7 +133,7 @@ export function mist(scope, faces) {
   let last = "", seq = 0, front = A, timer;
   const find = () => {
     for (const s of ["#bg_custom", "#bg1"]) {
-      const e = document.querySelector(s), m = e && /url\((["']?)(.*?)\1\)/.exec(getComputedStyle(e).backgroundImage);
+      const e = document.querySelector(s), m = e && /url\((["']?)(.*?)\1\)/.exec(e.style.backgroundImage || getComputedStyle(e).backgroundImage);
       if (m && !/__transparent/.test(m[2])) return m[2];
     }
     return "";

@@ -1,6 +1,6 @@
 import { ctx, settings, save, who, whoName, inChat, generating, stModule, toast } from "../core/st.js";
 import { h, esc, kanji, plain, FLOWER } from "../core/ui.js";
-import { sheetOnly } from "../core/page.js";
+import { sheetOnly, tall, openNative } from "../core/page.js";
 import { v, I, bloom, petal, PETAL, SHAPES, place, mist } from "../core/decor.js";
 import * as chats from "../core/chats.js";
 import * as lore from "../core/lore.js";
@@ -37,6 +37,49 @@ export async function start(scope, app) {
   scope.add(() => document.documentElement.classList.remove("mcliko-wh", "mcliko-on", "mcliko-root"));
   const mini = () => body.classList.toggle("mcliko-nomini", !settings().mini);
   scope.add(() => body.classList.remove("mcliko-chat", "mcliko-busy", "mcliko-nomini", "mcliko-native-top"));
+  const sheld = document.getElementById("sheld"), root = document.documentElement;
+  const loose = () => {
+    body.classList.remove("mcliko-fit");
+    root.style.removeProperty("--mcliko-h");
+  };
+  let whole = [0, 0], plan = 0;
+  function fitH() {
+    plan = 0;
+    if (!sheld) return;
+    if (!body.classList.contains("mcliko-chat")) return loose();
+    const see = tall(), typing = document.activeElement?.matches?.("textarea,input,[contenteditable]");
+    if (typing && whole[0] === innerWidth && see < whole[1] - 120) return;
+    whole = [innerWidth, see];
+    const at = chatEl.scrollTop, end = chatEl.scrollHeight - chatEl.clientHeight - at < 2;
+    const had = body.classList.contains("mcliko-fit");
+    if (had) loose();
+    const r = sheld.getBoundingClientRect(), over = r.bottom - root.getBoundingClientRect().top - see;
+    if (over > 0.5) {
+      root.style.setProperty("--mcliko-h", r.height - over + "px");
+      body.classList.add("mcliko-fit");
+    }
+    if (over > 0.5 || had) chatEl.scrollTop = end ? chatEl.scrollHeight : at;
+  }
+  const fitSoon = () => {
+    plan ||= requestAnimationFrame(() => {
+      if (!scope.closed) fitH();
+    });
+  };
+  scope.add(() => {
+    cancelAnimationFrame(plan);
+    loose();
+  });
+  for (const e of ["resize", "orientationchange", "pageshow", "focusout"]) scope.on(window, e, () => {
+    fitSoon();
+    setTimeout(fitSoon, 350);
+  });
+  scope.on(document, "visibilitychange", fitSoon);
+  scope.on(window.visualViewport, "resize", fitSoon);
+  if (sheld) {
+    const o = new ResizeObserver(fitSoon);
+    o.observe(sheld);
+    scope.add(() => o.disconnect());
+  }
   const top = scope.el(h(`<div id="mcliko-top"><div class="a"><button data-t="back" aria-label="返回">${v(17, 1.7, I.back)}</button><div class="nn"><b></b></div><button data-t="chats" class="ct" aria-label="这个角色的其他对话"><u></u>${DN}</button><button data-t="user" class="nn y" aria-label="换人设"><b></b>${DN}</button><button data-t="book" class="ic" aria-label="世界书">${v(16, 1.5, I.book)}<u hidden></u></button><button data-t="more" class="ic" aria-label="聊天详情">${v(16, 1.6, I.two)}</button></div>
 <div class="b"><div class="on"><b></b><span></span></div><div class="k" role="slider" tabindex="0" aria-label="跳到第几話" aria-valuemin="0"><i></i><b>${bloom(10)}<span></span></b></div><div class="al"></div><button data-t="skin" aria-label="磨砂或白底"><svg width="9" height="13" viewBox="9 1.700 6 8.600" aria-hidden="true"><path class="wo" ${DROP}/><path class="wf" transform="rotate(180 12 6)" d="M12 9.500c-2.600-2.600-2.600-7 0-7z"/></svg></button></div></div>`));
   body.append(top);
@@ -135,6 +178,40 @@ export async function start(scope, app) {
       skin();
     }
   };
+  let back = null;
+  scope.add(() => back?.close?.());
+  const paper = scope.el(h('<div id="mcliko_bg" class="extension_container"><div class="list-group-item flex-container flexGap5 interactable" tabindex="0"><div class="fa-solid fa-image extensionsMenuExtensionButton"></div><span>更换背景</span></div></div>'));
+  document.getElementById("extensionsMenu")?.append(paper);
+  scope.on(paper.firstElementChild, "click", async () => {
+    if (back) return;
+    back = {};
+    ta.blur();
+    const home = app.api("home");
+    try {
+      back = await (await import("./chat-background.js")).openBackground({
+        gone: () => {
+          back = null;
+        },
+        all: home ? () => home.mine(1) : () => {
+          openNative("#backgrounds-button");
+        },
+        picked: (only) => {
+          const s = settings();
+          if (!only && s.skin === "white") {
+            s.skin = "mist";
+            save();
+          }
+          skin();
+        }
+      });
+    } catch (e) {
+      back = null;
+      console.error("[McLiko]", e);
+      toast("没有打开，再点一次试试。", "error");
+    }
+    if (scope.closed) back?.close?.();
+  });
+  scope.event("CHAT_CHANGED", () => back?.close?.());
   scope.on(T(".nn"), "click", () => {
   });
   scope.on(top, "click", (e) => {
@@ -374,7 +451,7 @@ export async function start(scope, app) {
       part(mes, "think", "mcliko-th", `<button data-m="think" aria-label="思考">${ring(21.9)}<b>つぼみの間</b><p>${esc(plain(m.extra?.reasoning_display_text || m.extra?.reasoning).slice(0, 60))}</p><span>${secs}</span>${DN}</button>`, (first2) => mes.insertBefore(first2, block));
       const F = petal(5);
       part(mes, "mini", "mcliko-fold", `<div><div class="ch"><div class="x1">咲いたよ<em>${bloom(8)}1</em></div><small>${clock2(t)}</small></div><div class="ch me"><small>既読<br>${clock2(t, 1)}</small><div class="x2"><div class="qu"><s></s>${v(8, 2, "M9 7l-5 5 5 5M4 12h10a6 6 0 0 1 6 6")}咲いたよ</div>いま、見にいく</div></div><div class="ch"><div class="x3">${F}${F}${F}</div><small class="ty">花が入力中</small></div></div>`, inBlock);
-      const n = Math.max(1, m.swipes?.length || 0), cur = Math.min(n, (m.swipe_id || 0) + 1), turn = !live && (n > 1 || id > 0) && c.powerUserSettings.swipes !== false;
+      const n = Math.max(1, m.swipes?.length || 0), cur = Math.min(n, (m.swipe_id || 0) + 1), turn = !live && (n > 1 || id > 0) && (document.getElementById("swipes-checkbox")?.checked ?? true);
       const tk = live ? "" : num(m.extra?.token_count), tm = live ? "" : took(m);
       part(mes, "end", "mcliko-en", `${tk ? `<div class="sl l">${tk}<small>TOKENS</small></div>` : ""}<div class="fw">${turn ? `<button class="mcliko-tn" data-m="prev" aria-label="上一版"${cur < 2 ? " disabled" : ""}>${v(10, 1.8, I.left)}</button>` : ""}${bloom(19, Math.min(5, cur))}${turn ? `<button class="mcliko-tn" data-m="next" aria-label="下一版">${v(10, 1.8, I.right)}</button>` : ""}</div><p>${cur < 100 ? kanji(cur) : cur}輪目の花</p><small>${cur} OF ${n} BLOOMS</small>${tm ? `<div class="sl r">${tm}<small>TO BLOOM</small></div>` : ""}`, after);
     }
@@ -541,6 +618,9 @@ export async function start(scope, app) {
   scope.on(document.getElementById("main_api"), "change", () => {
     setTimeout(pull, 0);
   });
+  scope.on(document.getElementById("swipes-checkbox"), "change", () => {
+    if (inChat()) all();
+  });
   scope.on(pre, "click", async (e) => {
     e.stopPropagation();
     if (panel) {
@@ -594,6 +674,7 @@ export async function start(scope, app) {
     const on = inChat();
     body.classList.toggle("mcliko-chat", on);
     document.documentElement.classList.toggle("mcliko-on", on);
+    fitH();
     hint(on);
     if (on) {
       drawTop();
