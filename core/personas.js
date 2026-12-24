@@ -10,11 +10,13 @@ export const nameOf = (id) => pu().personas?.[id] || id === now() && ctx().name1
 export const desc = (id) => id === now() ? pu().persona_description || "" : pu().persona_descriptions?.[id]?.description || "";
 const first = (id) => (id === now() ? pu().persona_description_lorebook : pu().persona_descriptions?.[id]?.lorebook) || "";
 export const books = (id) => [...new Set([first(id), ...settings().meBooks[id] || []])].filter(Boolean);
-export async function setBooks(list2) {
-  const id = now(), s = pu(), [a = "", ...more] = [...new Set(list2)];
-  s.persona_description_lorebook = a;
-  P.getOrCreatePersonaDescriptor().lorebook = a;
-  document.getElementById("persona_lore_button")?.classList.toggle("world_set", !!a);
+export async function setBooks(list2, id = now()) {
+  const s = pu(), [a = "", ...more] = [...new Set(list2)];
+  if (id === now()) {
+    s.persona_description_lorebook = a;
+    P.getOrCreatePersonaDescriptor().lorebook = a;
+    document.getElementById("persona_lore_button")?.classList.toggle("world_set", !!a);
+  } else (s.persona_descriptions[id] ??= { description: "", position: 0, depth: 2, role: 0, lorebook: "", connections: [], title: "" }).lorebook = a;
   if (more.length) settings().meBooks[id] = more;
   else delete settings().meBooks[id];
   save();
@@ -115,6 +117,7 @@ export async function create({ name, text, blob, from }) {
     for (const k of ["position", "depth", "role", "lorebook"]) if (src[k] !== void 0) s.persona_descriptions[id][k] = src[k];
   }
   if (src && settings().meBooks[from]) settings().meBooks[id] = [...settings().meBooks[from]];
+  if (src && settings().picks.me[from]) settings().picks.me[id] = structuredClone(settings().picks.me[from]);
   save();
   await P.getUserAvatars(true, id);
   return id;

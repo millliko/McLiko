@@ -23,6 +23,7 @@ const DEFAULTS = {
   lastLore: null,
   meUsed: {},
   meBooks: {},
+  picks: { char: {}, me: {} },
   pins: [],
   chatPins: [],
   pinOpen: {},

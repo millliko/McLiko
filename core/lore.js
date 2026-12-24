@@ -1,9 +1,10 @@
-import { ctx, stModule, inChat, who, settings, save } from "./st.js";
+import { ctx, inChat, who, settings, save } from "./st.js";
 import * as me from "./personas.js";
+import * as bk from "./books.js";
+import * as pick from "./picks.js";
 let wi = {};
 export async function ready() {
-  await me.ready();
-  wi = await stModule("/scripts/world-info.js");
+  wi = await bk.ready();
   return wi;
 }
 export const names = () => ctx().getWorldInfoNames?.() ?? [...wi.world_names || []];
@@ -34,38 +35,56 @@ export async function lit() {
   const n = await Promise.all(active().map(async (b) => (await read(b.name).catch(() => [])).filter((e) => !e.disable).length));
   return n.reduce((a, b) => a + b, 0);
 }
-let chain = Promise.resolve();
-export function setOff(book, uid, off) {
-  const job = chain.then(async () => {
-    const c = ctx(), d = await c.loadWorldInfo(book), e = d?.entries?.[uid];
-    if (!e) throw new Error("这条已经不在了");
-    e.disable = off;
-    if (d.originalData) wi.setWIOriginalDataValue?.(d, uid, "enabled", !off);
-    await c.saveWorldInfo(book, d, true);
-    c.reloadWorldInfoEditor?.(book);
-  });
-  chain = job.catch(() => {
-  });
-  return job;
-}
-export const nameOf = (e) => e.comment || (e.key || []).join("、") || "未命名条目";
-export function watch(scope) {
-  let quiet = false, got = null;
+export const setOff = (book, uid, off) => bk.patch(book, uid, { disable: off });
+export const nameOf = bk.nameOf;
+export const tpl = () => wi.newWorldInfoEntryTemplate;
+export const outlet = () => wi.world_info_position?.outlet !== void 0;
+const LISTS = ["characterLore", "personaLore", "chatLore", "globalLore"];
+const shape = (world, { uid, ...rest }) => ({ uid, world, ...rest });
+const fed = new WeakSet();
+export function feedBooks(scope) {
   scope.event("WORLDINFO_ENTRIES_LOADED", async (g) => {
-    if (!Array.isArray(g?.personaLore)) return;
+    if (!Array.isArray(g?.personaLore) || fed.has(g)) return;
+    fed.add(g);
     const c = ctx(), all = new Set(names()), more = me.books(me.now()).slice(1);
-    const had = new Set([c.chatMetadata?.[wi.METADATA_KEY || "world_info"], ...wi.selected_world_info || [], c.powerUserSettings.persona_description_lorebook, ...ofChar()]);
-    for (const k of ["globalLore", "characterLore", "chatLore", "personaLore"]) for (const e of g[k] || []) had.add(e.world);
+    const used = new Set([c.chatMetadata?.[wi.METADATA_KEY || "world_info"], ...wi.selected_world_info || [], c.powerUserSettings.persona_description_lorebook, ...ofChar()]);
     for (const n of more) {
-      if (had.has(n) || !all.has(n)) continue;
-      had.add(n);
+      if (used.has(n) || !all.has(n)) continue;
+      used.add(n);
       try {
-        g.personaLore.push(...(await read(n)).map(({ uid, ...rest }) => ({ uid, world: n, ...rest })));
+        const es = await read(n), got = new Set(LISTS.flatMap((k) => g[k] || []).filter((e) => e.world === n).map((e) => e.uid));
+        g.personaLore.push(...es.filter((e) => !got.has(e.uid)).map((e) => shape(n, e)));
       } catch (e) {
         console.warn("[McLiko]", n, e);
       }
     }
   });
+}
+export function feedPicks(scope) {
+  scope.event("WORLDINFO_ENTRIES_LOADED", async (g) => {
+    if (!Array.isArray(g?.personaLore)) return;
+    const c = ctx(), all = new Set(names()), books = {};
+    const want = [...pick.of("char", c.characters[c.characterId]?.avatar).map((x) => [...x, "characterLore"]), ...pick.of("me", me.now()).map((x) => [...x, "personaLore"])];
+    for (const [n, u, to] of want) {
+      let here = false;
+      for (const k of LISTS) (g[k] || []).forEach((e, i) => {
+        if (e.world === n && e.uid == u) {
+          here = true;
+          if (e.disable) g[k][i] = { ...e, disable: false };
+        }
+      });
+      if (here || !all.has(n)) continue;
+      try {
+        const e = (await (books[n] ??= read(n))).find((x) => x.uid == u);
+        if (e) g[to].push({ ...shape(n, e), disable: false });
+      } catch (e) {
+        console.warn("[McLiko]", n, e);
+      }
+    }
+  });
+}
+export function watch(scope) {
+  let quiet = false, got = null;
   const here = () => [who(), ctx().getCurrentChatId()];
   scope.event("GENERATION_STARTED", (type, o, dry) => {
     if (dry) return;
@@ -75,7 +94,7 @@ export function watch(scope) {
   scope.event("WORLD_INFO_ACTIVATED", (list) => {
     if (quiet || !got) return;
     const kinds = new Map(active().map((b) => [b.name, b.kind]));
-    got = (Array.isArray(list) ? list : []).map((e) => [e.world, e.uid, kinds.get(e.world) || "global"]);
+    got = (Array.isArray(list) ? list : []).map((e) => [e.world, e.uid, kinds.get(e.world) || pick.whose(e.world, e.uid) || "global"]);
   });
   scope.event("MESSAGE_RECEIVED", (id, type) => {
     if (!got || type === "first_message" || type === "command") return;

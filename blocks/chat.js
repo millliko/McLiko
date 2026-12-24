@@ -554,6 +554,7 @@ export async function start(scope, app) {
     pre.classList.add("on");
   });
   scope.add(() => panel?.close());
+  lore.feedBooks(scope);
   lore.watch(scope);
   me.watch(scope);
   let run = null, fTimer;
