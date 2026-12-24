@@ -2,6 +2,9 @@ import { ctx, settings, save, stModule, who, inChat, toast, generating } from ".
 import { esc, icon, LOGO, FLOWER, plain } from "../core/ui.js";
 import { Page } from "../core/page.js";
 import { wheel, LABELS, JP } from "../core/wheel.js";
+import { Scope } from "../core/scope.js";
+import { follow } from "../core/cards.js";
+import { contacts } from "./contacts.js";
 const STEP = 80, FIRST = 3, MORE = 10;
 const WEEK = "日月火水木金土";
 const day = (m) => m.clone().startOf("day");
@@ -114,9 +117,9 @@ export async function start(scope, app) {
   function base(key) {
     const x = c(), ch = charOf(key), g = groupOf(key);
     if (!ch && !g) return null;
-    const own = g && g.avatar_url && g.avatar_url !== "img/five.png";
-    const pics = ch ? [ch.avatar] : own ? [] : g.members.slice(0, 2);
-    return { key, name: ch ? ch.name : g.name, avatar: ch?.avatar, group: g?.id, people: g?.members.length || 0, pics: own ? [g.avatar_url] : pics.map((a) => x.getThumbnailUrl("avatar", a)), seen: (ch || g).date_last_chat, files: [], n: 0 };
+    const own2 = g && g.avatar_url && g.avatar_url !== "img/five.png";
+    const pics = ch ? [ch.avatar] : own2 ? [] : g.members.slice(0, 2);
+    return { key, name: ch ? ch.name : g.name, avatar: ch?.avatar, group: g?.id, people: g?.members.length || 0, pics: own2 ? [g.avatar_url] : pics.map((a) => x.getThumbnailUrl("avatar", a)), seen: (ch || g).date_last_chat, files: [], n: 0 };
   }
   function fileOf(q) {
     const time = parse(q.last_mes), text = /^\[The (chat|message) is empty\]$/.test(q.mes) ? "" : plain(q.mes).slice(0, 220);
@@ -257,7 +260,7 @@ export async function start(scope, app) {
   const row = (i, sec) => i.n > 1 ? many(i, sec) : line(i, i.files[0], false, sec);
   function paint() {
     if (!page || section) return;
-    if (page.$(".a3")) {
+    if (page.$(".a3") || turning) {
       stale = true;
       return;
     }
@@ -302,7 +305,7 @@ export async function start(scope, app) {
   let favX = 0;
   function fill() {
     const l = page?.$("#list");
-    if (!l || section || !more || loading || note || l.scrollHeight - l.scrollTop - l.clientHeight > 500) return;
+    if (!l || section || turning || !more || loading || note || l.scrollHeight - l.scrollTop - l.clientHeight > 500) return;
     max *= 2;
     load().catch((e) => {
       more = false;
@@ -323,14 +326,97 @@ export async function start(scope, app) {
     page.$$(".n3").forEach((x) => x.remove());
     if (stale) paint();
   };
-  function drawSection(i) {
+  let turning = null, people = null, own = null, making = null;
+  const MSG = `<header class="mk"><div class="h"><div ${B} data-a="menu" aria-label="菜单"><img class="p" id="me" alt="" style="width:26px;height:26px"></div><span>${LOGO}</span><div ${B} data-a="write" aria-label="新对话">${svg(I.write, 16, 1.5)}</div></div></header><div id="list" class="mk"></div>`;
+  const LINKS = { 2: [["世界书", "world"], ["扩展", "ext"]], 3: [["人设", "persona"], ["背景", "bg"], ["用户设置", "user"]] };
+  function fillPage(n, i) {
+    n.className = "pg p" + i;
+    if (!i) {
+      n.innerHTML = MSG;
+      draw();
+      const list = n.querySelector("#list");
+      list.scrollTop = keepY;
+      list.addEventListener("scroll", (e) => {
+        if (e.target === list) fill();
+        else favX = e.target.scrollLeft;
+      }, { passive: true, capture: true });
+    } else if (i === 1) people.show(n);
+    else n.innerHTML = `<div class="t0"><b>${JP[i]}</b><small>${LABELS[i]}</small></div>` + LINKS[i].map(([t, k]) => `<button class="go" data-a="go2" data-to="${k}">${t}${icon("right")}</button>`).join("");
+  }
+  function order(n, i) {
+    if (i === 1) return people.order();
+    const a = i ? [[n.querySelector(".t0"), 0.34]] : [[n.querySelector("header"), 0.36], [n.querySelector(".t"), 0.34], [n.querySelector(".q"), 0.3]];
+    const rest2 = i ? [...n.querySelectorAll(".go")] : [n.querySelector("#fv"), n.querySelector(".g"), ...n.querySelectorAll("#ls>*")], H = n.clientHeight;
+    return a.concat(rest2.filter((e) => e && e.getBoundingClientRect().top < H).map((e, k) => [e, Math.max(0.03, 0.27 - k * 0.03)]));
+  }
+  let keepY = 0, goSeq = 0;
+  async function go(i) {
+    const my = ++goSeq;
+    if (!page || i === section) return;
+    page.$("#panel")?.remove();
+    turning?.();
+    if (i === 1 && !people) {
+      const p = page;
+      making ??= (own = new Scope(), contacts({ p, scope: own, home: () => p.$(".home"), safe: () => p.$(".sa").offsetHeight, enter, native, names, change, world: () => app.api("world") }));
+      try {
+        const x = await making;
+        if (page !== p) return;
+        people = x;
+      } catch (e) {
+        console.error("[McLiko]", e);
+        own?.stop();
+        own = making = null;
+        toast("通讯录没有打开，先用原版的。", "warning");
+        if (page === p) {
+          w.reset(section);
+          native("people");
+        }
+        return;
+      }
+      if (my !== goSeq) return;
+    }
+    const main = page.$(".home"), o = page.$(".pg"), n = document.createElement("div"), from = section;
+    if (!from) keepY = page.$("#list").scrollTop;
     section = i;
-    const links = [[], [], [["世界书", "world"], ["扩展", "ext"]], [["人设", "persona"], ["背景", "bg"], ["用户设置", "user"]]][i];
-    page.$("#list").innerHTML = `<h1>${JP[i]}<span>${LABELS[i]}</span></h1>` + links.map(([n, k]) => `<button class="go" data-a="go2" data-to="${k}">${n}${icon("right")}</button>`).join("");
-    page.$("#list").scrollTop = 0;
+    o.inert = true;
+    main.insertBefore(n, main.querySelector("nav"));
+    o.querySelectorAll("[id]").forEach((e) => {
+      e.dataset.id = e.id;
+      e.removeAttribute("id");
+    });
+    if (from === 1) people.hide();
+    fillPage(n, i);
+    const end = () => {
+      clearTimeout(t);
+      turning = null;
+      o.remove();
+      n.classList.remove("zb", "in");
+      n.querySelectorAll(".zs").forEach((e) => {
+        e.classList.remove("zs");
+        e.style.removeProperty("--w");
+      });
+      if (!page) return;
+      if (!i) load().catch(console.error);
+      else if (i === 1) people.settled();
+    };
+    let t = 0;
+    if (matchMedia("(prefers-reduced-motion:reduce)").matches) {
+      end();
+      return;
+    }
+    for (const [e, d] of order(n, i)) if (e) {
+      e.classList.add("zs");
+      e.style.setProperty("--w", d.toFixed(2) + "s");
+    }
+    n.style.setProperty("--r", Math.ceil(Math.hypot(main.clientWidth, main.clientHeight)) + "px");
+    o.classList.add("out");
+    n.classList.add("zb", "in");
+    turning = end;
+    t = setTimeout(end, 1150);
   }
   function find(pick) {
-    const x = c(), people = pick ? [...x.characters.map((q) => base("char:" + q.avatar)), ...x.groups.map((g) => base("group:" + g.id))] : null;
+    turning?.();
+    const x = c(), people2 = pick ? [...x.characters.map((q) => base("char:" + q.avatar)), ...x.groups.map((g) => base("group:" + g.id))] : null;
     page.$("#panel")?.remove();
     const d = document.createElement("div");
     d.id = "panel";
@@ -340,7 +426,7 @@ export async function start(scope, app) {
     const input = d.querySelector("input"), out = d.querySelector("#results");
     d.redraw = () => {
       const q = input.value.trim().toLowerCase();
-      const html = pick ? people.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 200).map((i) => `<div class="en" ${B} data-a="fresh" data-k="${esc(i.key)}">${pic(i.pics[0] || "")}<div>${esc(i.name)}</div></div>`).join("") : items.filter((i) => i.files.length && (!q || i.name.toLowerCase().includes(q) || i.files.some((f) => (f.text + f.file).toLowerCase().includes(q)))).map((i) => row(i)).join("");
+      const html = pick ? people2.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 200).map((i) => `<div class="en" ${B} data-a="fresh" data-k="${esc(i.key)}">${pic(i.pics[0] || "")}<div>${esc(i.name)}</div></div>`).join("") : items.filter((i) => i.files.length && (!q || i.name.toLowerCase().includes(q) || i.files.some((f) => (f.text + f.file).toLowerCase().includes(q)))).map((i) => row(i)).join("");
       out.innerHTML = (pick && !q && script.newAssistantChat ? `<div class="en" ${B} data-a="temp"><i class="p">${svg(I.talk, 16, 1.5)}</i><div>临时聊天<small>不会保存</small></div></div>` : "") + (html || `<div class="z">没有找到${pick ? "角色" : "会话"}</div>`) + (!pick && more ? `<div class="z" ${B} data-a="older">继续找更早的</div>` : "");
     };
     input.oninput = d.redraw;
@@ -489,8 +575,8 @@ export async function start(scope, app) {
         guard = null;
         if (page) {
           page.show(true);
-          reset();
-          load().catch(console.error);
+          if (section === 1) people?.refresh();
+          else if (!section) load().catch(console.error);
           back?.();
         }
       }
@@ -498,13 +584,6 @@ export async function start(scope, app) {
     guard.observe(content, { attributes: true, attributeFilter: ["class"] });
   }
   scope.add(() => guard?.disconnect());
-  const reset = () => {
-    w?.reset();
-    if (section) {
-      section = 0;
-      draw();
-    }
-  };
   async function open() {
     if (page) {
       page.show(true);
@@ -515,9 +594,12 @@ export async function start(scope, app) {
     filter = 0;
     max = STEP;
     lastRaw = -1;
-    favX = 0;
+    favX = keepY = 0;
     shown.clear();
-    const p = page = await Page.create({ id: "home", css: ["home", "side"], label: "消息", z: 3400, onClose: () => {
+    const p = page = await Page.create({ id: "home", css: ["home", "contacts", "card", "side"], label: "消息", z: 3400, onClose: () => {
+      turning = null;
+      own?.stop();
+      own = people = making = null;
       page = null;
       w?.stop();
       w = null;
@@ -526,22 +608,9 @@ export async function start(scope, app) {
       p.close();
       return;
     }
-    p.app.innerHTML = `<div class="home"><header class="mk"><div class="h"><div ${B} data-a="menu" aria-label="菜单"><img class="p" id="me" alt="" style="width:26px;height:26px"></div><span>${LOGO}</span><div ${B} data-a="write" aria-label="新对话">${svg(I.write, 16, 1.5)}</div></div></header><div id="list" class="mk"></div></div>`;
-    const main = p.$(".home"), list = p.$("#list");
-    w = wheel(main, (i) => {
-      p.$("#panel")?.remove();
-      if (i === 1) native("people");
-      else if (i) drawSection(i);
-      else {
-        section = 0;
-        draw();
-        load().catch(console.error);
-      }
-    });
-    list.addEventListener("scroll", (e) => {
-      if (e.target === list) fill();
-      else favX = e.target.scrollLeft;
-    }, { passive: true, capture: true });
+    p.app.innerHTML = '<div class="home"><i class="sa"></i><div class="pg"></div></div>';
+    const main = p.$(".home");
+    w = wheel(main, (i) => go(i));
     main.addEventListener("keydown", (e) => {
       if (e.target.matches(".n3 input")) {
         if (e.key === "Enter" && !e.isComposing) {
@@ -556,6 +625,7 @@ export async function start(scope, app) {
       }
     });
     p.back = () => {
+      if (section === 1 && people?.back()) return;
       if (p.$("#panel")) p.$("#panel").remove();
       else if (inChat()) hide();
     };
@@ -579,7 +649,7 @@ export async function start(scope, app) {
         save();
       },
       async spread(t) {
-        const el = t.closest(".c1"), key = el.dataset.k, i = item(key), scroller = p.$("#panel") || list;
+        const el = t.closest(".c1"), key = el.dataset.k, i = item(key), scroller = p.$("#panel") || p.$("#list");
         calm();
         if (expanded === key) {
           expanded = "";
@@ -718,7 +788,7 @@ export async function start(scope, app) {
     note = "正在读取";
     items = [];
     more = false;
-    draw();
+    fillPage(p.$(".pg"), 0);
     try {
       await load();
     } catch (e) {
@@ -739,6 +809,7 @@ export async function start(scope, app) {
     guard = null;
     page?.close();
   }
+  follow(scope);
   scope.event("CHAT_CHANGED", () => {
     if (opening) return;
     if (inChat()) hide();

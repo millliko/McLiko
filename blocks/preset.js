@@ -81,10 +81,11 @@ export async function start(scope) {
   scope.event("OAI_PRESET_IMPORT_READY", (e) => {
     if (e?.data?.prompts && e.presetName) return d.setBase(e.presetName, e.data, d.versionIn(e.presetName)).catch((x) => console.warn("[McLiko] 原文件没有留成", x));
   });
-  async function open() {
+  async function open(pick) {
     if (page) {
       page.show(true);
       V?.changed();
+      if (pick === true) V?.acts.pick();
       return;
     }
     d.session();
@@ -523,6 +524,7 @@ export async function start(scope) {
     p.actions(acts, zw);
     tabs();
     S.draw();
+    if (pick === true) choose();
     beat = setInterval(() => {
       if (!S.alive() || p.host.style.display === "none" || busy || choosing || p.layer || p.$(".xo")) return;
       if (d.pulse() !== seen) {

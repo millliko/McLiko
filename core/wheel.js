@@ -27,6 +27,7 @@ export function wheel(main, onPick) {
   function paint() {
     const r = 30 + 72 * t, R = 58 + 74 * t, d = 186 - r / Math.SQRT2, index = mod(Math.round(pos));
     nav.style.clipPath = "circle(" + (84 + 100 * t) + "px at 100% 100%)";
+    nav.style.background = `radial-gradient(circle at 100% 100%,#fff ${54 + 100 * t}px,rgba(255,255,255,0) ${84 + 100 * t}px)`;
     arc.setAttribute("r", r);
     dot.setAttribute("cx", d);
     dot.setAttribute("cy", d);
@@ -48,7 +49,7 @@ export function wheel(main, onPick) {
     cancelAnimationFrame(frame);
     clearTimeout(timer);
   }
-  function move(end, target, delay = false, after) {
+  function move(end, target, delay = false) {
     stop();
     const start = performance.now(), from = t, p = pos;
     function step(now) {
@@ -57,14 +58,14 @@ export function wheel(main, onPick) {
       pos = p + (target - p) * k;
       paint();
       if (u < 1) frame = requestAnimationFrame(step);
-      else if (delay) timer = setTimeout(() => move(0, chosen, false, after), 550);
-      else after?.();
+      else if (delay) timer = setTimeout(() => move(0, chosen), 550);
     }
     step(start);
   }
   function commit(n) {
     chosen = n;
-    move(1, n, true, () => onPick(mod(n)));
+    move(1, n, true);
+    onPick(mod(n));
   }
   function tap(i) {
     if (t < 0.5) move(1, chosen);
@@ -109,11 +110,11 @@ export function wheel(main, onPick) {
     if (t && !nav.contains(e.target)) move(0, chosen);
   });
   move(0, 0);
-  return { reset() {
+  return { reset(i = 0) {
     stop();
-    chosen = 0;
+    chosen = i;
     t = 0;
-    pos = 0;
+    pos = i;
     paint();
   }, stop };
 }

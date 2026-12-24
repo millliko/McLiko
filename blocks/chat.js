@@ -548,7 +548,7 @@ export async function start(scope, app) {
       return;
     }
     ta.blur();
-    panel = await (await import("./chat-panel.js")).presetPanel(form, app, { changed: pull, gone: () => {
+    panel = await (await import("./chat-preset.js")).presetPanel(form, app, { from: pre, changed: pull, gone: () => {
       panel = null;
       pre.classList.remove("on");
     } });

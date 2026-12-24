@@ -28,6 +28,7 @@ const DEFAULTS = {
   chatPins: [],
   pinOpen: {},
   newest: true,
+  cardGrid: true,
   stations: {},
   lastModel: {},
   recent: [],
@@ -35,6 +36,8 @@ const DEFAULTS = {
   presetUse: { tabs: [], used: [] },
   looks: {},
   presets: {},
+  follow: true,
+  formats: {},
   update: { day: "", seen: "", next: null }
 };
 export function settings() {
