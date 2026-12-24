@@ -29,7 +29,7 @@ function fit() {
   const s = size();
   for (const p of open) {
     p.host.style.width = s.w + "px";
-    p.host.style.height = s.h + "px";
+    p.host.style.height = (p.cut ? p.cut() : s.h) + "px";
   }
 }
 const paper = () => document.documentElement.classList.toggle("mcl-paper", [...open].some((p) => !p.clear && p.host.style.display !== "none"));
@@ -41,6 +41,7 @@ export class Page {
     p.id = o.id;
     p.clear = !!o.clear;
     p.onClose = o.onClose;
+    p.cut = o.cut;
     p.host = document.createElement("div");
     p.host.className = "mcl-host";
     p.host.dataset.page = o.id;
@@ -117,6 +118,9 @@ export class Page {
         () => end(false)
       );
     });
+  }
+  fit() {
+    fit();
   }
   show(v) {
     this.host.style.display = v ? "block" : "none";

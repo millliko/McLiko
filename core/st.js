@@ -13,11 +13,16 @@ const KEY = "mcliko";
 const DEFAULTS = {
   enabled: false,
   blocks: { chat: true, world: true, home: true, api: true, preset: true },
-  white: true,
+  skin: "mist",
+  mini: true,
   coexist: {},
   signatures: {},
   images: {},
+  crops: {},
   binds: {},
+  lastLore: null,
+  meUsed: {},
+  meBooks: {},
   pins: [],
   chatPins: [],
   pinOpen: {},
@@ -36,6 +41,7 @@ export function settings() {
   for (const [k, v] of Object.entries(DEFAULTS)) {
     if (s[k] === void 0) s[k] = structuredClone(v);
   }
+  delete s.white;
   for (const [k, v] of Object.entries(DEFAULTS.blocks)) s.blocks[k] ??= v;
   return s;
 }

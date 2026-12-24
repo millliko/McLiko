@@ -279,6 +279,13 @@ export const canToggle = (p) => {
     return true;
   }
 };
+export const tokens = (id) => {
+  try {
+    return api.promptManager?.tokenHandler?.getCounts?.()[id] || 0;
+  } catch {
+    return 0;
+  }
+};
 export const fresh = (p = {}) => ({ name: "", role: "system", content: "", injection_position: 0, injection_depth: 4, injection_order: 100, injection_trigger: [], forbid_overrides: false, ...clone(p), identifier: ctx().uuidv4(), system_prompt: false, marker: false });
 function assemble(body, list, groups) {
   const had = new Map((body.prompts || []).filter(Boolean).map((x) => [x.identifier, x]));

@@ -758,5 +758,5 @@ export async function start(scope, app) {
       scope.add(() => clearTimeout(t));
     }
   }
-  return { open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
+  return { rename, chatPinned: (k, f) => pins.has(k, f), pinChat: (k, f, on) => pins.set(k, f, on), open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
 }

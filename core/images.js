@@ -12,7 +12,7 @@ export const picCss = (key) => {
   return u ? url(u) : SKY[key.split(":")[0]] || SKY.world;
 };
 export const cssUrl = url;
-async function shrink(file, max = 1400) {
+export async function shrink(file, max = 1400) {
   const src = URL.createObjectURL(file);
   try {
     const img = new Image();
@@ -30,6 +30,11 @@ async function shrink(file, max = 1400) {
   } finally {
     URL.revokeObjectURL(src);
   }
+}
+export async function keep(data) {
+  const { saveBase64AsFile } = await stModule("/scripts/utils.js");
+  if (!saveBase64AsFile) throw new Error("没有保存图片的功能");
+  return saveBase64AsFile(data, "McLiko", "mcliko_" + Date.now(), "jpg");
 }
 export function choosePic(page, key, title, done) {
   const cur = settings().images[key] || "";
@@ -54,9 +59,7 @@ export function choosePic(page, key, title, done) {
     const f = e.target.files[0];
     if (!f) return;
     try {
-      const { saveBase64AsFile } = await stModule("/scripts/utils.js");
-      if (!saveBase64AsFile) throw new Error("没有保存图片的功能");
-      set(await saveBase64AsFile(await shrink(f), "McLiko", "mcliko_" + Date.now(), "jpg"));
+      set(await keep(await shrink(f)));
     } catch (err) {
       console.error("[McLiko]", err);
       toast("这张图没有存成功，换一张试试。", "error");

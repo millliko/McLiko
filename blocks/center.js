@@ -1,4 +1,4 @@
-import { ctx, settings, save, toast, stModule, generating } from "../core/st.js";
+import { ctx, settings, save, toast, stModule, generating, inChat } from "../core/st.js";
 import { esc, LOGO, icon } from "../core/ui.js";
 import { Page, openNative, sheetOnly } from "../core/page.js";
 const ART = [
@@ -301,12 +301,16 @@ export async function open(app, tab = 0) {
     },
     prefs() {
       const s = settings();
-      p.sheet("偏好", `<div class="set1"><div>聊天页白底<small>关掉后露出酒馆的背景图</small></div><button class="sw" role="switch" data-a="white" aria-label="聊天页白底" aria-checked="${!!s.white}"><i></i></button></div><button class="ln" data-a="user">打开原版用户设置${icon("right")}</button>`, {
-        white(t) {
-          s.white = !s.white;
-          save();
-          t.setAttribute("aria-checked", s.white);
-          if (document.body.classList.contains("mcl-chat")) document.body.classList.toggle("mcl-white", s.white);
+      p.sheet("偏好", `<button class="ln" data-a="bar">打开原版顶栏${icon("right")}</button><button class="ln" data-a="user">打开原版用户设置${icon("right")}</button>`, {
+        bar() {
+          const x = app.api("chat");
+          if (!x || !inChat()) {
+            toast(x ? "先打开一段对话，再来这里打开原版顶栏。" : "聊天页这一块关着，现在就是原版顶栏。");
+            return;
+          }
+          p.close();
+          app.api("home")?.page?.()?.close();
+          x.showNative();
         },
         user() {
           if (!openNative("#user-settings-button", resync)) toast("没有找到原版页面。", "warning");
