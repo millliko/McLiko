@@ -12,7 +12,7 @@ const KIND = [["char", "角色"], ["persona", "人设"], ["chat", "聊天"], ["g
 const TABS = ["描述", "开场白", "正则", "世界书"], n1 = (n) => Number(n).toLocaleString("en-US");
 const WHO = { 1: "用户的消息", 2: "他的消息", 3: "斜杠命令", 5: "世界书", 6: "思考" };
 const PIC = "M6 4.5h12a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-11a2 2 0 0 1 2-2zM4 16l4.5-4.5 4 4 2.5-2.5 5 5M15.5 9h.01";
-export async function openDetail(app, o, at) {
+export async function openDetail(app, o) {
   const c0 = ctx(), key = who(), solo = key.startsWith("char:"), home = app.api("home");
   if (!key) return;
   const char = () => solo ? ctx().characters[ctx().characterId] : null, file = () => ctx().getCurrentChatId();
@@ -446,13 +446,7 @@ ${to}` };
     } else p.close();
   });
   others();
-  let moved = false;
-  p.$(".ds").addEventListener("touchstart", () => {
-    moved = true;
-  }, { passive: true });
-  const full = Promise.all([all(), pull()]);
-  if (at) full.then(() => {
-    if (alive() && !moved) S(at).scrollIntoView();
-  });
+  all();
+  pull();
   return p;
 }

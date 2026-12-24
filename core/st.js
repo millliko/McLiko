@@ -32,6 +32,8 @@ const DEFAULTS = {
   lastModel: {},
   recent: [],
   marks: {},
+  presetUse: { tabs: [], used: [] },
+  looks: {},
   presets: {},
   update: { day: "", seen: "", next: null }
 };

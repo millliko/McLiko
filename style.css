@@ -30,7 +30,7 @@ body.mcliko-chat:not(.mcliko-native-top) #mcliko-top{position:fixed;left:0;top:0
 #mcliko-top button:after{content:"";position:absolute;inset:-12px -8px}
 #mcliko-top u{text-decoration:none}#mcliko-top [hidden]{display:none}
 #mcliko-top .a{display:flex;align-items:center;height:24px}
-#mcliko-top .nn{flex:0 1 auto;min-width:0;margin-left:9px;font-size:14px;letter-spacing:.9px}#mcliko-top .nn b{font-weight:600;line-height:18px;overflow:hidden;text-overflow:ellipsis}
+#mcliko-top .nn{display:flex;align-items:center;flex:0 1 auto;min-width:0;margin-left:9px;font-size:14px;letter-spacing:.9px}#mcliko-top div.nn{position:relative;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}#mcliko-top div.nn:after{content:"";position:absolute;z-index:1;inset:-12px 0}#mcliko-top .ct:after{left:-3px}#mcliko-top .nn b{font-weight:600;line-height:18px;overflow:hidden;text-overflow:ellipsis}
 #mcliko-top .ct{gap:4px;margin-left:5px;height:24px;font-size:8px;font-weight:500;letter-spacing:0;color:var(--mcliko-k3)}
 #mcliko-top .y{gap:4px;margin:0 17px 0 auto;padding-left:12px;font-size:11px;color:var(--mcliko-k2);max-width:38%}#mcliko-top .y b{font-weight:500}#mcliko-top .y svg{color:var(--mcliko-k3)}
 #mcliko-top .ic+.ic{margin-left:17px}#mcliko-top .ic u{position:absolute;right:-6px;top:-5px;min-width:10px;height:10px;padding:0 2.5px;border-radius:5px;background:var(--mcliko-k);color:#fff;font-size:6.5px;line-height:10px;text-align:center;letter-spacing:0;font-weight:500}

@@ -2,6 +2,7 @@ import { ctx, settings, save, toast } from "./core/st.js";
 import { Scope } from "./core/scope.js";
 import { closeAll, sheetOnly } from "./core/page.js";
 import { esc } from "./core/ui.js";
+import { loadingPage } from "./core/loading.js";
 const DEF = {
   chat: { name: "聊天页", note: "顶栏、正文、输入栏", visual: true },
   world: { name: "世界书", note: "从聊天顶栏的小书进入" },
@@ -185,9 +186,14 @@ async function boot() {
   });
   await askTheme();
   await refresh();
-  setTimeout(() => import("./blocks/center.js").then((m) => m.daily()).catch((e) => console.warn("[McLiko]", e)), 4e3);
+  setTimeout(() => import("./blocks/update.js").then((m) => m.daily()).catch((e) => console.warn("[McLiko]", e)), 4e3);
 }
 const c = ctx();
+try {
+  if (c.extensionSettings.mcliko?.enabled) loadingPage();
+} catch (e) {
+  console.warn("[McLiko] 加载页", e);
+}
 c.eventSource.on(c.eventTypes.APP_READY, () => {
   boot();
 });

@@ -1,6 +1,8 @@
-import { ctx, settings, save, toast, stModule, generating, inChat } from "../core/st.js";
+import { ctx, settings, save, toast, inChat } from "../core/st.js";
 import { esc, LOGO, icon } from "../core/ui.js";
-import { Page, openNative, sheetOnly } from "../core/page.js";
+import { Page, openNative } from "../core/page.js";
+import * as upd from "./update.js";
+import { copyCss } from "../core/loading.js";
 const ART = [
   '<path class="base" d="M5 11.4V22q0 2 2 2h14q2 0 2-2V11.4L14 3.4Z"/><path d="M2.2 14 12.6 4.3q1.4-1.4 2.8 0L25.8 14M19.5 7.8V5.4h2.6v5"/><path class="detail" d="M11 14h6v6h-6zM14 14v6m-3-3h6"/>',
   '<rect class="base" x="2.5" y="4.7" width="23" height="18.6" rx="3.4"/><path class="detail" d="M3 10.4h22m-14.8 0v12.2M6.2 7.6h.1m2.7 0h.1M6 14h1.1M6 17h1.1"/><rect x="13.2" y="13.2" width="9.2" height="6.9" rx="1.4" fill="var(--detail,#e3e3e3)" stroke="none"/>',
@@ -50,81 +52,6 @@ const kind = (k) => k === "mcl" ? 0 : k === "native" ? 2 : 1;
 const cover = (k) => COVER[kind(k)];
 const thumb = (k) => `<i class="thumb">${cover(k)}</i>`;
 const inUse = (s) => ({ exists: (k) => k === "mcl" || k === "native" || s.includes(k.slice(2)) });
-const NAME = decodeURIComponent(new URL("..", import.meta.url).pathname.split("/").filter(Boolean).pop());
-const api = async (path, extra) => {
-  const m = await stModule("/scripts/extensions.js");
-  const r = await fetch("/api/extensions/" + path, { method: "POST", headers: ctx().getRequestHeaders(), body: JSON.stringify({ extensionName: NAME, global: m.extensionTypes?.["third-party/" + NAME] === "global", ...extra }) });
-  if (!r.ok) throw Object.assign(new Error("扩展接口 " + r.status), { status: r.status });
-  return r.json();
-};
-const read = (url, o) => fetch(url, o).then((r) => r.ok ? r.json() : null).catch(() => null);
-const mine = async () => await read(new URL("../manifest.json", import.meta.url), { cache: "no-cache" }) || {};
-async function remoteNews(url) {
-  const m = /github\.com[/:]([\w.-]+)\/([\w.-]+?)(?:\.git)?\/?$/.exec(url || "");
-  if (!m) return null;
-  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 6e3);
-  try {
-    return await read(`https://raw.githubusercontent.com/${m[1]}/${m[2]}/HEAD/manifest.json`, { signal: stop.signal, cache: "no-cache", credentials: "omit", referrerPolicy: "no-referrer" });
-  } finally {
-    clearTimeout(t);
-  }
-}
-const pending = () => settings().update.next;
-async function look() {
-  const s = settings().update, v = await api("version");
-  if (v.isUpToDate !== false) s.next = null;
-  else {
-    const n = await remoteNews(v.remoteUrl);
-    s.next = { id: n?.version || "after-" + v.currentCommitHash, version: String(n?.version || ""), notes: (Array.isArray(n?.notes) ? n.notes : []).map(String).slice(0, 12) };
-  }
-  s.day = (new Date()).toDateString();
-  save();
-  return s.next;
-}
-const letter = (n) => `<p class="note">${n.version ? `McLiko ${esc(n.version)}` : "作者放了新的版本。"}</p>${n.notes.map((x) => `<div class="ln">${esc(x)}</div>`).join("")}`;
-let busy = false;
-async function upgrade(p) {
-  if (busy) return;
-  if (generating()) {
-    toast("正在生成，等这条写完再更新。", "warning");
-    return;
-  }
-  busy = true;
-  const gone = () => {
-    if (p.id === "sheet:update") p.close();
-  };
-  p.sheet("更新", '<p class="note">正在更新，请等一下。</p>', {}, gone);
-  try {
-    await api("update");
-    settings().update.next = null;
-    save();
-    if (!p.host.isConnected) {
-      toast("更新好了，刷新酒馆以后生效。");
-      return;
-    }
-    p.sheet("更新好了", '<p class="note">刷新酒馆以后，新版本才会生效。</p><div class="btns"><button class="soft" data-a="_hide">等会儿</button><button class="black" data-a="re">现在刷新</button></div>', { re: () => location.reload() }, gone);
-  } catch (e) {
-    console.error("[McLiko]", e);
-    p.hideSheet();
-    toast(e.status === 403 ? "这个扩展是给所有人安装的，要管理员才能更新。" : "没有更新成功，现在的版本照常能用。可以去「管理扩展程序」再试。", "warning");
-  } finally {
-    busy = false;
-  }
-}
-export async function daily() {
-  const s = settings().update;
-  if (s.day === (new Date()).toDateString()) return;
-  let n = null;
-  try {
-    n = await look();
-  } catch {
-    return;
-  }
-  if (!n || s.seen === n.id || !settings().enabled || generating() || document.querySelector('.mcl-host[data-page^="sheet:"]')) return;
-  s.seen = n.id;
-  save();
-  await sheetOnly("update", "有新版本", letter(n) + '<div class="btns"><button class="soft" data-a="_hide">以后再说</button><button class="black" data-a="up">更新</button></div>', { up: (t, e, p) => upgrade(p) });
-}
 let page = null, off = null;
 export async function open(app, tab = 0) {
   if (page) {
@@ -267,7 +194,7 @@ export async function open(app, tab = 0) {
     tabs[i]();
   };
   p.back = () => p.close();
-  const dot = () => p.$("[data-a=mail]").classList.toggle("dot", !!pending());
+  const dot = () => p.$("[data-a=mail]").classList.toggle("dot", !!upd.pending());
   const acts = {
     back: () => p.close(),
     tab: (t) => p.go(+t.dataset.i),
@@ -279,29 +206,15 @@ export async function open(app, tab = 0) {
       show(a[(a.indexOf(idx) + +t.dataset.d + a.length) % a.length]);
     },
     recent: () => list("最近使用", settings().recent.filter((k) => k !== now && inUse(themes()).exists(k)).slice(0, 5), ""),
-    async mail() {
-      const n = pending(), m = await mine();
-      const el = p.sheet("来信", n ? `<span class="lab">有新版本</span>${letter(n)}<div class="btns"><button class="black" data-a="up">更新</button></div>` : `<span class="lab">现在的版本</span>${letter({ version: m.version || "", notes: m.notes || [] })}<div class="btns"><button class="soft" data-a="look">检查新版本</button></div>`, {
-        up: () => upgrade(p),
-        async look(t) {
-          t.disabled = true;
-          t.textContent = "正在检查";
-          try {
-            const x = await look();
-            if (page !== p || p.layer !== el) return;
-            dot();
-            if (x) return acts.mail();
-            t.textContent = "已经是最新版";
-          } catch {
-            t.textContent = "没有连上，晚点再试";
-          }
-          t.disabled = false;
-        }
-      });
-    },
-    prefs() {
-      const s = settings();
-      p.sheet("偏好", `<button class="ln" data-a="bar">打开原版顶栏${icon("right")}</button><button class="ln" data-a="user">打开原版用户设置${icon("right")}</button>`, {
+    mail: () => upd.open({ onChange: () => {
+      if (page === p) dot();
+    } }),
+    async prefs() {
+      const css = await copyCss();
+      p.sheet("偏好", `<button class="ln" data-a="bar">打开原版顶栏${icon("right")}</button><button class="ln" data-a="user">打开原版用户设置${icon("right")}</button><button class="ln" data-a="load">复制加载页样式</button><p class="note">刷新酒馆时，前面一小段还是酒馆原来的加载画面。把这段样式贴到酒馆文件夹里 data/_css/user.css 的最后面，就能从第一眼开始换；没有这个文件的旧版酒馆，贴到 public/css/user.css。它不受 McLiko 的开关控制，不想要了，把那一段删掉就行。</p>`, {
+        async load(t) {
+          t.textContent = await css() ? "已复制" : "没有复制成功";
+        },
         bar() {
           const x = app.api("chat");
           if (!x || !inChat()) {
