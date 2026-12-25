@@ -9,12 +9,12 @@
    "size": 287932
   },
   "keepalive": {
-   "v": "1.0",
-   "day": "2026.12.24",
-   "log": "搬进 McLiko，不再需要酒馆助手",
-   "file": "keepalive-1.0.txt",
-   "sum": "1hzykpn87pf",
-   "size": 27612
+   "v": "1.1",
+   "day": "2026.12.25",
+   "log": "混音模式可以开关",
+   "file": "keepalive-1.1.txt",
+   "sum": "yc46gkgcan",
+   "size": 28478
   },
   "danmaku": {
    "v": "1.2",

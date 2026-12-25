@@ -1,0 +1,442 @@
+// mcliko-script keepalive 1.1
+export default function (mcl) {
+const {window,eventOn,eventOnButton,getButtonEvent,tavern_events,getPreset,generateRaw,getWorldbookNames,getWorldbook,getCharWorldbookNames,getGlobalWorldbookNames} = mcl;
+(() => {
+  const report = (e) => { try { (window.parent.toastr || window.toastr).error(String(e && e.message || e), '保活出错', { timeOut: 15000 }); } catch (x) {} console.error('[KeepAlive]', e); };
+  function mount(){try {
+(() => {
+  'use strict';
+  const KEY = 'stKeepAlive_v2';
+  const CFG = { beatMs: 1000, pingMs: 25000, frozenGapMs: 8000, staleBeatMs: 15000 };
+  let host = window;
+  try { if (window.parent && window.parent !== window && window.parent.document && window.parent.document.body) host = window.parent; } catch (e) {}
+  const doc = host.document;
+  if (host.__stKeepAlive && host.__stKeepAlive.destroy) { try { host.__stKeepAlive.destroy(); } catch (e) {} }
+  const load = () => { try { return JSON.parse(host.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const save = (o) => { try { host.localStorage.setItem(KEY, JSON.stringify(Object.assign(load(), o))); } catch (e) {} };
+  const saved = load();
+  const S = {
+    mix: saved.mix !== false, enabled: saved.enabled !== false, mode: saved.mode === 'stealth' ? 'stealth' : 'strong', el: null, elUrl: '',
+    ctx: null, osc: null, worker: null, lockHeld: false, lockRelease: null,
+    pingTimer: null, backupTimer: null, uiTimer: null,
+    lastBeat: 0, lastTick: Date.now(), recoveries: 0, lastEvent: '已启动',
+    startedAt: Date.now(), cleanups: [], dead: false,
+  };
+  const on = (t, type, fn, o) => { t.addEventListener(type, fn, o); S.cleanups.push(() => t.removeEventListener(type, fn, o)); };
+  const fmt = (ms) => { const s = Math.round(ms / 1000); if (s < 60) return s + '秒'; const m = Math.floor(s / 60); return m < 60 ? m + '分 ' + (s % 60) + '秒' : Math.floor(m / 60) + '小时 ' + (m % 60) + '分'; };
+  const prevAlive = saved.lastAlive || 0;
+  if (S.enabled && prevAlive && Date.now() - prevAlive > 20000) {
+    S.recoveries++;
+    S.lastEvent = '页面重载 · 间隔 ' + fmt(Date.now() - prevAlive);
+  }
+  function makeWav() {
+    const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.random() < .5 ? -2 : 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  let lastStore=0, retry=0, blocked=false;
+  function playIfPaused(player,gesture=false){
+    if(S.dead||!S.enabled||S.mode!=='strong'||!player||S.el!==player||!player.paused||(blocked&&!gesture))return;
+    try{player.play()?.catch(e=>{if(S.el===player&&player.paused&&e?.name==='NotAllowedError')blocked=true;});}catch{}
+  }
+  function ensureEl(){
+    if(!S.el){
+      const player=doc.createElement('audio');let resumed=false;
+      player.loop=true;player.setAttribute('playsinline','');player.setAttribute('x-webkit-airplay','deny');player.disableRemotePlayback=true;
+      player.style.cssText='position:fixed;width:0;height:0;opacity:0;pointer-events:none';
+      S.elUrl=makeWav();player.src=S.elUrl;
+      for(const event of ['pause','ended','suspend','stalled'])player.addEventListener(event,()=>{
+        if(S.el!==player||S.dead||!S.enabled||retry||!player.paused)return;
+        retry=setTimeout(()=>{retry=0;if(!(host.__mclMusic&&host.__mclMusic()))playIfPaused(player)},300);
+      });
+      player.addEventListener('playing',()=>{if(player!==S.el)return;blocked=false;if(resumed){S.recoveries++;S.lastEvent='音频已恢复';}resumed=true;});
+      doc.documentElement.appendChild(player);S.el=player;
+    }
+    playIfPaused(S.el);
+  }
+  function killEl() {
+    clearTimeout(retry);retry=0;blocked=false;
+    if (!S.el) return;
+    const a = S.el; S.el = null;
+    try { a.pause(); a.removeAttribute('src'); a.load(); a.remove(); } catch (e) {}
+    try { URL.revokeObjectURL(S.elUrl); } catch (e) {}
+  }
+  function setType(t) { try { const as = host.navigator.audioSession; if (as && as.type !== t) as.type = t; } catch (e) {} }
+  function killCtx() {
+    try { S.osc && S.osc.stop(); } catch (e) {}
+    try { S.ctx && S.ctx.close(); } catch (e) {}
+    S.ctx = null; S.osc = null;
+  }
+  function ensureAudio() {
+    if (host.__mclMusic && host.__mclMusic()) { setType('playback'); try { S.el && !S.el.paused && S.el.pause(); S.ctx && S.ctx.state === 'running' && S.ctx.suspend(); } catch (e) {} return; }
+    setType(S.mix ? 'ambient' : 'playback');
+    if (S.mode === 'strong') { if (S.ctx) killCtx(); ensureEl(); }
+    else { killEl(); ensureCtx(); }
+  }
+  function ensureCtx() {
+    const AC = host.AudioContext || host.webkitAudioContext;
+    if (!AC) return;
+    if (S.ctx && S.ctx.state === 'closed') { S.ctx = null; S.osc = null; }
+    if (!S.ctx) {
+      try {
+        S.ctx = new AC({ latencyHint: 'playback' });
+        S.osc = S.ctx.createOscillator();
+        const g = S.ctx.createGain();
+        S.osc.frequency.value = 20;
+        g.gain.value = 0.0003;
+        S.osc.connect(g).connect(S.ctx.destination);
+        S.osc.start();
+        S.ctx.onstatechange = () => { if (!S.dead && S.enabled && S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {}); };
+      } catch (e) { S.ctx = null; return; }
+    }
+    if (S.ctx.state !== 'running') S.ctx.resume().catch(() => {});
+  }
+  function ensureWorker(force) {
+    const stale = S.worker && (Date.now() - S.lastBeat > CFG.staleBeatMs);
+    if (S.worker && !force && !stale) return;
+    try { S.worker && S.worker.terminate(); } catch (e) {}
+    try {
+      const url = URL.createObjectURL(new Blob([`setInterval(()=>postMessage(1),${CFG.beatMs});`], { type: 'text/javascript' }));
+      S.worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      S.lastBeat = Date.now();
+      const active=S.worker;
+      active.onmessage=()=>{if(S.worker!==active||S.dead||!S.enabled)return;const now=Date.now();if(now-S.lastBeat<450)return;S.lastBeat=now;tick();};
+      active.onerror=()=>{if(S.worker===active){active.terminate();S.worker=null;}};
+    } catch (e) { S.worker = null; }
+  }
+  let lockTicket=null,lockNext=0;
+  function ensureLock(){
+    if(lockTicket||!host.navigator.locks||Date.now()<lockNext)return;
+    const ticket={};lockTicket=ticket;
+    const done=()=>{if(ticket!==lockTicket)return;lockTicket=null;S.lockHeld=false;S.lockRelease=null;lockNext=Date.now()+3000;};
+    try{host.navigator.locks.request('st-keepalive-lock',{ifAvailable:true},lock=>{
+      if(!lock||S.dead||!S.enabled||ticket!==lockTicket)return;
+      S.lockHeld=true;return new Promise(resolve=>{S.lockRelease=resolve});
+    }).then(done,done);}catch{done();}
+  }
+  function ping() {
+    if (S.dead || !S.enabled) return;
+    host.fetch(host.location.origin + '/robots.txt?ka=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).catch(() => {});
+  }
+  function ensureAll() { ensureAudio(); ensureWorker(false); ensureLock(); }
+  function tick() {
+    if (S.dead || !S.enabled) return;
+    const now = Date.now();
+    const gap = now - S.lastTick;
+    S.lastTick = now;
+    if (gap > CFG.frozenGapMs) {
+      S.lastEvent = (doc.hidden ? '后台恢复 · 间隔 ' : '页面卡顿 · 间隔 ') + fmt(gap);
+      ensureWorker(false);
+      if (S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {});
+    }
+    ensureAll();
+    if(now-lastStore>=10000){lastStore=now;save({ lastAlive: now });}
+  }
+  function startEngine() {
+    S.enabled = true; S.lastEvent='保活已启动';save({ enabled: true });
+    S.lastTick = Date.now();
+    ensureAll();
+    clearInterval(S.pingTimer); S.pingTimer = setInterval(ping, CFG.pingMs);
+    clearInterval(S.backupTimer); S.backupTimer = setInterval(tick, 3000);
+    render();
+  }
+  function stopEngine(keep) {
+    S.enabled = false; if (!keep) save({ enabled: false, lastAlive: 0 });
+    resetRun(); pending='';
+    clearInterval(S.pingTimer); clearInterval(S.backupTimer);
+    try { S.worker && S.worker.terminate(); } catch (e) {} S.worker = null;
+    killCtx(); killEl();
+    try { S.lockRelease && S.lockRelease(); } catch (e) {} S.lockHeld = false;lockTicket=null;lockNext=0;S.lockRelease=null;
+    setType('auto'); S.lastEvent = '已停止';
+    render();
+  }
+  function restartEngine() {
+    stopEngine(true);startEngine();S.lastEvent='手动重启';render();
+  }
+  const wake = (why) => () => {
+    if (S.dead || !S.enabled) return;
+    S.lastEvent = why;
+    S.lastTick=Date.now();ensureAll();
+    render();
+  };
+  ['pointerdown', 'touchend', 'click'].forEach(t => on(doc, t, () => { if (!S.enabled) return; if (S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {}); playIfPaused(S.el,true); }, { capture: true, passive: true }));
+  on(doc, 'visibilitychange', wake('切换页面'));
+  on(doc, 'freeze', () => { S.lastEvent = '被浏览器冻结'; });
+  on(doc, 'resume', wake('已解冻'));
+  on(host, 'pageshow', wake('页面恢复'));
+  on(host, 'focus', wake('重新聚焦'));
+  on(host, 'online', wake('网络恢复'));
+  const ID = 'stka-reply-';
+  const css = `
+#${ID}mask{pointer-events:auto;position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:2147483647!important;display:none;background:rgba(240,242,245,.38)}
+#${ID}mask.show{display:block!important}
+#${ID}box{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:min(300px,calc(100vw - 40px));max-height:86vh;overflow:auto;padding:26px 24px 16px;border-radius:28px;
+ background:rgba(251,251,252,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border:1px solid rgba(214,219,226,.65);box-shadow:0 10px 36px rgba(130,140,160,.10);
+ font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;color:#9a9da6;font-weight:300;font-size:12px;letter-spacing:.04em}
+#${ID}box .hd{display:flex;align-items:flex-start;justify-content:space-between}
+#${ID}box .tt{font-size:14px;letter-spacing:.3em;color:#6f727c;font-weight:400}
+#${ID}box .sub{margin-top:8px;font-size:10px;letter-spacing:.14em;color:#b2b5bc}
+#${ID}sw{margin-top:3px;width:34px;height:20px;border-radius:10px;background:#e3e6ea;position:relative;cursor:pointer;transition:background .2s;flex:none}
+#${ID}sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;transition:left .2s}
+#${ID}sw.on{background:#b5dcc8}#${ID}sw.on::after{left:16px}
+#${ID}box .mx{display:block;width:34px;height:20px;border-radius:10px;background:#e3e6ea;position:relative;cursor:pointer}
+#${ID}box .mx::before{content:"";position:absolute;inset:-12px}
+#${ID}box .mx::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff}
+#${ID}box .mx.on{background:#b5dcc8}#${ID}box .mx.on::after{left:16px}
+#${ID}box .hero{margin:26px 0 10px;display:flex;align-items:baseline;gap:10px}
+#${ID}box .big{font-size:28px;font-weight:200;color:#767a85;letter-spacing:.02em}
+#${ID}box .cap{font-size:10px;letter-spacing:.2em;color:#b8bbc2}
+#${ID}box .row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-top:1px solid #eef0f3}
+#${ID}box .row span{color:#a6a9b1}
+#${ID}box .row b{font-weight:300;color:#767a85;text-align:right}
+#${ID}box .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#d6d9de;margin-right:7px;vertical-align:middle}
+#${ID}box .dot.ok{background:#a9d6bf}
+#${ID}box .seg{display:flex;margin-top:18px;padding:3px;border-radius:14px;background:#f0f2f5}
+#${ID}box .seg div{flex:1;text-align:center;padding:8px 0;border-radius:11px;color:#a6a9b1;font-size:12px;letter-spacing:.3em;cursor:pointer;transition:background .2s}
+#${ID}box .seg div.on{background:#fff;color:#6f727c}
+#${ID}box .desc{margin-top:10px;font-size:10px;line-height:1.8;color:#b2b5bc;letter-spacing:.06em}
+#${ID}box .ft{display:flex;margin-top:16px;border-top:1px solid #eef0f3;padding-top:10px}
+#${ID}box button{flex:1;border:0;background:none;padding:8px 0;color:#8d93a0;font-size:12px;letter-spacing:.3em;font-family:inherit;font-weight:300}
+#${ID}box button + button{border-left:1px solid #eef0f3}
+#stka-reply-box .alerts{margin-top:14px;border-top:1px solid #e4e6eb;padding-top:12px;color:#676e79;letter-spacing:.04em}
+#stka-reply-box .opts{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap;margin:6px 0}
+#stka-reply-box .opts label{display:flex;align-items:center;gap:4px;min-height:34px;cursor:pointer}
+#stka-reply-box .opts input{margin:0;accent-color:#617e76;width:15px;height:15px}
+#stka-reply-box .alerts button{border:0;color:#4b586b;cursor:pointer;letter-spacing:.04em;font-weight:400;background:#eef0f4;border-radius:9px;min-height:34px}
+#stka-reply-box .alerts small{display:block;line-height:1.55;font-size:10px;color:#737985}
+#stka-reply-box{max-height:86dvh;overscroll-behavior:contain}
+#stka-reply-banner{position:fixed;bottom:calc(env(safe-area-inset-bottom,0px) + 82px);left:50%;transform:translateX(-50%);background:rgba(249,249,251,.91);color:#63636e;padding:5px 11px;border:1px solid rgba(126,126,140,.15);border-radius:9px;font:400 11px/16px system-ui;letter-spacing:.07em;pointer-events:none;white-space:nowrap;z-index:2147483647;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+#stka-reply-banner::before{content:'';display:inline-block;width:4px;height:4px;border-radius:50%;background:currentColor;opacity:.55;margin:0 7px 2px 0}
+#stka-reply-banner[data-dark]{background:rgba(40,40,46,.88);color:#dedee5;border-color:#ffffff1a}
+@media(prefers-reduced-motion:no-preference){#stka-reply-banner:not([hidden]){animation:kaFade 2s ease both}@keyframes kaFade{0%,100%{opacity:0}12%,80%{opacity:1}}}
+#${ID}box .sig{margin-top:8px;text-align:center;font-size:9px;line-height:1.8;color:#c3c6cc;letter-spacing:.14em}`;
+  const hostEl = doc.createElement('div'); hostEl.id = ID + 'host';
+  ['position:fixed','left:0','top:0','width:100vw','height:100vh','overflow:visible','z-index:2147483647','display:block','visibility:visible','opacity:1','transform:none','pointer-events:none','margin:0','padding:0','border:0','background:none','contain:none','filter:none'].forEach(d => { const i = d.indexOf(':'); hostEl.style.setProperty(d.slice(0, i), d.slice(i + 1), 'important'); });
+  const root = hostEl.attachShadow({ mode: 'open' });
+  const style = doc.createElement('style'); style.textContent = css; root.appendChild(style);
+  const mask = doc.createElement('div'); mask.id = ID + 'mask';
+  mask.innerHTML = `<div id="${ID}box">
+    <div class="hd"><div><div class="tt">KEEP ALIVE</div><div class="sub" id="${ID}sub"></div></div><div id="${ID}sw"></div></div>
+    <div class="hero"><span class="big" id="${ID}u"></span><span class="cap">本次会话时长</span></div>
+    <div class="row"><span>音频会话</span><b id="${ID}a"></b></div>
+    <div class="row"><span>混音模式</span><b id="${ID}x"></b></div>
+    <div class="row"><span>后台心跳</span><b id="${ID}w"></b></div>
+    <div class="row" id="${ID}lr"><span>页面锁</span><b id="${ID}l"></b></div>
+    <div class="row"><span>自动恢复</span><b id="${ID}r"></b></div>
+    <div class="row"><span>页面启动时间</span><b id="stka-reply-boot"></b></div>
+    <div class="row"><span>最近事件</span><b id="${ID}e"></b></div>
+    <div class="seg"><div id="${ID}m1">强力</div><div id="${ID}m2">隐身</div></div>
+    <div class="desc" id="${ID}desc"></div>
+    <div class="alerts">生成完成提醒
+      <div class="opts"><label><input type="checkbox" id="stka-reply-tone">提示音</label><label><input type="checkbox" id="stka-reply-pop">页内弹窗</label><label><input type="checkbox" id="stka-reply-bg">仅后台</label></div>
+      <div class="opts"><button type="button" id="stka-reply-notify">系统通知</button><button type="button" id="stka-reply-test">测试提醒</button></div>
+      <small id="stka-reply-hint" role="status"></small>
+    </div>
+    <div class="ft"><button id="${ID}re">重新启动</button><button id="${ID}cl">关闭</button></div>
+    <div class="sig">from-millliko<br>禁止转载 · 二改 · 商用</div>
+  </div>`;
+  root.appendChild(mask); doc.documentElement.appendChild(hostEl);
+  const $ = (id) => root.getElementById(ID + id);
+  const st = (id, ok, text) => { $(id).innerHTML = `<span class="dot ${ok ? 'ok' : ''}"></span>${text}`; };
+  $('boot').textContent=new Date(host.performance.timeOrigin||Date.now()).toLocaleTimeString('zh-CN',{hour12:false});
+  const AUDIO_TXT = { running: '运行中', paused: '已暂停', suspended: '已挂起', interrupted: '被打断', closed: '已关闭', off: '未开启' };
+  const DESC = {
+    strong: '强力 · 经典循环。音频暂停后尝试续播，若提示受限请轻触页面。',
+    stealth: '隐身:只用 WebAudio,不占播放栏,但更容易被系统挂起。切换后请点一下屏幕。',
+  };
+  function render() {
+    if (S.dead) return;
+    $('sw').classList.toggle('on', S.enabled);
+    if (!mask.classList.contains('show')) return;
+    const a = S.mode === 'strong' ? (S.el ? (S.el.paused ? 'paused' : 'running') : 'off') : (S.ctx ? S.ctx.state : 'off');
+    const age = Date.now() - S.lastBeat;
+    const beatOk = S.enabled && !!S.worker && age < CFG.staleBeatMs;
+    st('a',a==='running',blocked?'请轻触页面':AUDIO_TXT[a]||a);
+    st('w', beatOk, S.enabled && S.worker ? fmt(age) + '前' : '未开启');
+    $('lr').style.display = host.navigator.locks ? '' : 'none';
+    st('l', S.lockHeld, host.navigator.locks ? (S.lockHeld ? '持有中' : '未持有') : '浏览器不支持');
+    try {
+      const as = host.navigator.audioSession;
+      if (as) { const t = `<i class="mx${S.mix ? ' on' : ''}" role="switch" aria-label="混音模式" aria-checked="${S.mix}" tabindex="0"></i>`; if ($('x').innerHTML !== t) $('x').innerHTML = t; } else st('x', false, '不支持(需 iOS 16.4+)');
+    } catch (e) {}
+    $('r').textContent = S.recoveries + ' 次';
+    $('u').textContent = S.enabled ? fmt(Date.now() - S.startedAt) : '—';
+    $('e').textContent = S.lastEvent;
+    $('sub').textContent=!S.enabled?'已关闭':blocked?'轻触页面恢复音频':a==='running'&&beatOk?(run?'生成中':'运行中'):'正在恢复…';
+    $('m1').classList.toggle('on', S.mode === 'strong');
+    $('m2').classList.toggle('on', S.mode === 'stealth');
+    $('desc').textContent = DESC[S.mode];
+  }
+  const open = () => {
+    mask.classList.add('show'); render();
+    try {
+      const b = $('box').getBoundingClientRect();
+      const top = doc.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      if (!b.width || !top || top.id !== ID + 'host') (host.toastr || window.toastr).warning('面板没有显示出来:' + [b.left, b.top, b.width, b.height].map(Math.round).join(',') + ' / ' + (top ? (top.id || top.tagName) : 'none'), '保活', { timeOut: 8000 });
+    } catch (e) {}
+  };
+  const close = () => mask.classList.remove('show');
+  const setMode = (m) => {
+    if (S.mode === m) return;
+    S.mode = m; save({ mode: m }); S.lastEvent = '切换为' + (m === 'strong' ? '强力' : '隐身');
+    if (S.enabled) { killCtx(); killEl(); ensureAudio(); }
+    render();
+  };
+  mask.addEventListener('click', (e) => { if (e.target === mask) close(); });
+  $('cl').addEventListener('click', close);
+  $('re').addEventListener('click', () => { if (S.enabled) restartEngine(); else startEngine(); });
+  $('m1').addEventListener('click', () => setMode('strong'));
+  $('m2').addEventListener('click', () => setMode('stealth'));
+  $('x').addEventListener('click', e => { if (!e.target.closest('.mx')) return; S.mix = !S.mix; save({ mix: S.mix }); S.lastEvent = S.mix ? '打开混音' : '关掉混音'; if (S.enabled) { killCtx(); killEl(); ensureAudio(); playIfPaused(S.el, true); } render(); });
+  $('sw').addEventListener('click', () => { S.enabled ? stopEngine() : startEngine(); });
+  S.uiTimer = setInterval(render, 1000);
+  const opts={tone:saved.tone!==false,pop:saved.pop!==false,bg:!!saved.bg,notify:!!saved.notify};
+  const N=host.Notification;
+  let noticeState="", audio=null, testTimer=0, toastTimer=0, pending='', nativeNotice=null, connected=false;
+  const banner=doc.createElement('div');banner.id=ID+'banner';banner.hidden=true;banner.setAttribute('role','status');root.appendChild(banner);
+  const hint=text=>{$('hint').textContent=text};
+  function popup(text){
+    if(S.dead)return;
+    const field=doc.querySelector('#send_form');
+    const y=field?.getBoundingClientRect().top;
+    if(y>40&&y<=host.innerHeight)banner.style.bottom=(host.innerHeight-y+8)+'px';
+    const rgb=host.getComputedStyle(doc.querySelector('#send_textarea')||doc.body).color.match(/\d+/g);
+    banner.toggleAttribute('data-dark',!!rgb&&Number(rgb[1])>150);
+    clearTimeout(toastTimer);banner.textContent=text;banner.hidden=false;
+    toastTimer=setTimeout(()=>banner.hidden=true,2000);
+  }
+  function soundContext(){
+    if(S.ctx&&S.ctx.state==='running')return S.ctx;
+    const AC=host.AudioContext||host.webkitAudioContext;
+    if(!audio||audio.state==='closed')audio=new AC();
+    return audio;
+  }
+  function unlock(){
+    if(!opts.tone||S.dead)return;
+    try{const ctx=soundContext();if(ctx.state!=='running')ctx.resume().catch(()=>{});}catch{}
+  }
+  ['touchend','click','keydown'].forEach(k=>on(doc,k,unlock,true));
+  async function ring(test){
+    try{
+      const ctx=soundContext();const at=Date.now();
+      if(ctx.state!=='running'){
+        if(test)hint('音频等待系统恢复，请检查静音状态与媒体音量。');
+        await ctx.resume();
+      }
+      if(S.dead||!opts.tone||Date.now()-at>3000||ctx.state!=='running')return;
+      for(const [freq,delay] of [[784,0],[1046.5,.155]]){
+        const o=ctx.createOscillator(),g=ctx.createGain(),start=ctx.currentTime+.025+delay;
+        o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);
+        g.gain.exponentialRampToValueAtTime(.17,start+.018);g.gain.exponentialRampToValueAtTime(.0001,start+.58);
+        o.connect(g).connect(ctx.destination);o.start(start);o.stop(start+.6);
+        if(test&&delay)o.onended=()=>{if(!S.dead&&!testTimer)hint('提示音播放已结束 · '+(opts.notify&&N?.permission==='granted'?noticeState:'系统通知未开启'));};
+      }
+    }catch{hint('声音未能播放，请在前台点测试提醒。')}
+  }
+  function updatePermission(){
+    $('notify').textContent=!N?'通知不支持':N.permission==='denied'?'通知已拒绝':opts.notify&&N.permission==='granted'?'系统通知 · 开':'开启系统通知';
+  }
+  async function systemNotice(text){
+    if(!opts.notify||N?.permission!=='granted'||S.dead)return;
+    const data={body:text,tag:'stka-reply-reply'};
+    try{
+      const reg=await host.navigator.serviceWorker?.getRegistration();
+      if(S.dead||!opts.notify)return;
+      if(reg?.active&&reg.showNotification){await reg.showNotification('酒馆',data);noticeState='已请求系统显示通知';return true;}
+    }catch{}
+    try{nativeNotice?.close();nativeNotice=new N('酒馆',data);noticeState='已请求系统显示通知';nativeNotice.onclick=()=>{host.focus();nativeNotice?.close()};return true;}
+    catch{noticeState='系统通知不可用，可能需要 Web Push';hint(noticeState)}
+  }
+  on($('notify'),'click',async()=>{
+    if(!N){hint('请从 iOS 16.4 或更新版本的主屏幕打开。');return;}
+    if(opts.notify&&N.permission==='granted'){opts.notify=false;hint('系统通知已关闭。');}
+    else{
+      try{if(N.permission==='default')await N.requestPermission();}catch{}
+      opts.notify=N.permission==='granted';
+      hint(opts.notify?'通知权限已允许，请用测试提醒检查横幅。':'未获通知权限，请检查系统通知设置。');
+    }
+    save({notify:opts.notify});updatePermission();
+  });
+  updatePermission();
+  for(const key of ['tone','pop','bg']){
+    $(key).checked=opts[key];on($(key),'change',()=>{opts[key]=$(key).checked;save({[key]:opts[key]});if(key==='tone')unlock();if(!opts.pop){pending='';banner.hidden=true;}});
+  }
+  function remind(test=false){
+    const away=doc.hidden||!doc.hasFocus();
+    if(S.dead||(!test&&(!S.enabled||(opts.bg&&!away))))return;
+    const text=test?'测试提醒 · 酒馆':'回复已生成';
+    noticeState='通知请求中';if(opts.tone)void ring(test);
+    pending='';banner.hidden=true;
+    const fallback=()=>{if(S.dead||!opts.pop||(!test&&!S.enabled))return;if(doc.hidden)pending=text;else popup(text);};
+    if(test||away)void systemNotice(text).then(sent=>{if(!sent)fallback()},fallback);
+    else fallback();
+    S.lastEvent=text;
+  }
+  function onReturn(){if(!doc.hidden&&pending){if(opts.pop)popup(pending);pending='';}}
+  on(doc,'visibilitychange',onReturn);on(host,'pageshow',onReturn);on(host,'focus',onReturn);
+  on($('test'),'click',()=>{
+    if(testTimer){clearTimeout(testTimer);testTimer=0;$('test').textContent='测试提醒';hint('已取消测试。');return;}
+    unlock();$('test').textContent='取消测试';hint('8 秒后提醒，现在可以切到其他 App。');
+    testTimer=setTimeout(()=>{testTimer=0;$('test').textContent='测试提醒';hint('测试已触发。后台提醒受系统限制。');remind(true)},8000);
+  });
+  let run=null, bindTimer=0, tries=0;
+  function preview(c){
+    const id=c.chat.length-1,m=c.chat[id];
+    return {id,text:m?.mes||'',swipe:m?.swipe_id,user:!!m?.is_user,system:!!m?.is_system,chat:c.chatId};
+  }
+  function begin(type,options,dry){
+    if(!S.enabled||S.dead||dry===true||options?.dryRun||['quiet','impersonate','dry_run'].includes(type))return;
+    run={before:preview(host.SillyTavern.getContext()),received:false};
+  }
+  function received(id){if(run){run.received=true;run.id=Number(id);}}
+  function resetRun(){run=null;}
+  function finish(){
+    const job=run;run=null;
+    if(!job||S.dead||!S.enabled)return;
+    const before=job.before,now=preview(host.SillyTavern.getContext());
+    if(now.chat!==before.chat||now.id<0||now.user||now.system||typeof now.text!=='string'||!now.text.trim()||now.text.trim()==='...')return;
+    if(now.id===before.id&&now.text===before.text&&now.swipe===before.swipe)return;
+    if(!job.received||Number.isFinite(job.id)&&job.id!==now.id)return;
+    remind();
+  }
+  function bindAlerts(){
+    if(S.dead||connected)return;
+    const c=host.SillyTavern?.getContext?.(),events=c?.eventTypes||c?.event_types, bus=c?.eventSource;
+    if(!bus?.on||!events?.GENERATION_STARTED||!events?.GENERATION_ENDED||!events?.MESSAGE_RECEIVED){
+      if(++tries<45)bindTimer=setTimeout(bindAlerts,1000);
+      else hint('未连接到生成事件，请重新加载酒馆。');return;
+    }
+    for(const [key,fn] of [['GENERATION_STARTED',begin],['MESSAGE_RECEIVED',received],['GENERATION_STOPPED',resetRun],['CHAT_CHANGED',resetRun],['GENERATION_ENDED',finish]]){
+      const type=events[key];if(!type)continue;
+      bus.on(type,fn);S.cleanups.push(()=>{if(bus.off)bus.off(type,fn);else bus.removeListener(type,fn);});
+    }
+    connected=true;hint('已连接 · 保活开启时生效。后台提醒受系统限制。');
+  }
+  S.cleanups.push(()=>{resetRun();clearTimeout(bindTimer);clearTimeout(testTimer);clearTimeout(toastTimer);audio?.close().catch(()=>{});nativeNotice?.close();});
+  bindAlerts();
+  try { if (typeof eventOn === 'function' && typeof getButtonEvent === 'function') eventOn(getButtonEvent('KeepAlive'), open); } catch (e) {}
+  S.destroy = function () {
+    S.dead = true;
+    stopEngine(true);
+    clearInterval(S.uiTimer);
+    S.cleanups.forEach(f => { try { f(); } catch (e) {} });
+    try { hostEl.remove(); } catch (e) {}
+    delete host.__stKeepAlive;
+  };
+  S.open = open;
+  S.mcl = true; S.sync = () => { if (S.enabled && !S.dead) ensureAudio(); }; S.status = () => S.enabled ? '运行中' : '已关闭';
+  host.__stKeepAlive = S;
+  on(window,'pagehide',e=>{if(!e.persisted && host.__stKeepAlive===S)S.destroy();});
+  if (S.enabled) startEngine(); else render();
+})();
+  } catch (e) { report(e); }}
+  const startTimer=0; mount();
+  window.addEventListener('pagehide',e=>{if(!e.persisted)clearTimeout(startTimer);},{once:true});
+})();
+}
