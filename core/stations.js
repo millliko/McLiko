@@ -64,6 +64,10 @@ const keyOf = (p) => p["custom-connection"]?.credential?.id || p["secret-id"];
 const urlOf = (p) => p["custom-connection"]?.settings?.custom_url || p["api-url"];
 const sameSite = (p, l = live()) => l.chat && sourceOf(p) === l.src && (l.src === "custom" ? norm(urlOf(p)) === norm(l.url) : norm(proxyUrl(p)) === norm(l.proxy));
 const usesKey = (p) => sourceOf(p) === "custom" || !proxyUrl(p);
+export const safe = (p, byId) => {
+  const now = activeKey(sourceOf(p)), k = keyOf(p);
+  return !usesKey(p) || !now || (k ? byId || k === now : sameSite(p));
+};
 const sameKey = (p) => !usesKey(p) || !keyOf(p) || keyOf(p) === activeKey(sourceOf(p));
 export function current() {
   const sel = store().selectedProfile, near = profiles().filter((p) => sameSite(p));

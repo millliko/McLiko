@@ -483,18 +483,23 @@ export async function open({ native, onClose } = {}) {
   pg.addEventListener("pointerup", () => drop(true));
   pg.addEventListener("pointercancel", () => drop(false));
   let soon = 0;
-  const seeIt = new MutationObserver(() => {
+  const kick = () => {
     clearTimeout(soon);
     soon = setTimeout(() => {
       if (!busy && !form) draw();
     }, 120);
-  });
+  }, seeIt = new MutationObserver(kick), heard = [];
   for (const id of ["saved_regex_scripts", "saved_preset_scripts", "saved_scoped_scripts", "regex_presets"]) {
     const n = document.getElementById(id);
-    if (n) seeIt.observe(n, { childList: true });
+    if (n) {
+      seeIt.observe(n, { childList: true, subtree: true });
+      n.addEventListener("change", kick);
+      heard.push(n);
+    }
   }
   scopeOff.push(() => {
     seeIt.disconnect();
+    heard.forEach((n) => n.removeEventListener("change", kick));
     clearTimeout(soon);
     clearTimeout(tid);
   });

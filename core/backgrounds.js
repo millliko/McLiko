@@ -83,6 +83,13 @@ export function pick(f) {
   mark();
   if (!own(f)) used(f);
 }
+export const base = () => G.background_settings?.name || "";
+export function setBase(f) {
+  Object.assign(G.background_settings, { name: f, url: urlOf(f) });
+  save();
+  if (!locked()) show(now());
+  mark();
+}
 function used(f) {
   const s = settings();
   s.bgUsed = [f, ...s.bgUsed.filter((x) => x !== f)].slice(0, 12);

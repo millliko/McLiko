@@ -3,7 +3,7 @@ import { quiet, here } from "../core/regex.js";
 import { mine } from "./my.js";
 import { ctx, settings, save, stModule, who, inChat, toast, generating } from "../core/st.js";
 import { esc, icon, LOGO, FLOWER, plain } from "../core/ui.js";
-import { Page } from "../core/page.js";
+import { Page, openNative } from "../core/page.js";
 import { wheel, LABELS, JP } from "../core/wheel.js";
 import { Scope } from "../core/scope.js";
 import { follow } from "../core/cards.js";
@@ -357,6 +357,26 @@ export async function start(scope, app) {
     const rest2 = [n.querySelector("#fv"), n.querySelector(".g"), ...n.querySelectorAll("#ls>*")], H = n.clientHeight;
     return a.concat(rest2.filter((e) => e && e.getBoundingClientRect().top < H).map((e, k) => [e, Math.max(0.03, 0.27 - k * 0.03)]));
   }
+  async function make() {
+    const p = page;
+    making ??= (own = new Scope(), contacts({ p, scope: own, home: () => p.$(".home"), safe: () => p.$(".sa").offsetHeight, enter, native, names, change, world: () => app.api("world") }));
+    try {
+      const x = await making;
+      if (page !== p) return false;
+      people = x;
+      return true;
+    } catch (e) {
+      console.error("[McLiko]", e);
+      own?.stop();
+      own = making = null;
+      toast("通讯录没有打开，先用原版的。", "warning");
+      if (page === p) {
+        w.reset(section);
+        native("people");
+      }
+      return false;
+    }
+  }
   let keepY = 0, goSeq = 0;
   async function go(i) {
     const my2 = ++goSeq;
@@ -365,29 +385,14 @@ export async function start(scope, app) {
       if (page) w.reset(3);
       return;
     }
+    if (section === 2 && !await find2.leave()) {
+      if (page) w.reset(2);
+      return;
+    }
     if (!page || my2 !== goSeq) return;
     page.$("#panel")?.remove();
     turning?.();
-    if (i === 1 && !people) {
-      const p = page;
-      making ??= (own = new Scope(), contacts({ p, scope: own, home: () => p.$(".home"), safe: () => p.$(".sa").offsetHeight, enter, native, names, change, world: () => app.api("world") }));
-      try {
-        const x = await making;
-        if (page !== p) return;
-        people = x;
-      } catch (e) {
-        console.error("[McLiko]", e);
-        own?.stop();
-        own = making = null;
-        toast("通讯录没有打开，先用原版的。", "warning");
-        if (page === p) {
-          w.reset(section);
-          native("people");
-        }
-        return;
-      }
-      if (my2 !== goSeq) return;
-    }
+    if (i === 1 && !people && !await make() || my2 !== goSeq) return;
     const main = page.$(".home"), o = page.$(".pg"), n = document.createElement("div"), from = section;
     if (!from) keepY = page.$("#list").scrollTop;
     section = i;
@@ -571,37 +576,18 @@ export async function start(scope, app) {
     }
   }
   const NATIVE = { people: "#rightNavHolder", world: "#WI-SP-button", ext: "#extensions-settings-button", persona: "#persona-management-button", bg: "#backgrounds-button", user: "#user-settings-button", api: "#sys-settings-button", preset: "#ai-config-button", format: "#advanced-formatting-button" };
-  let guard = null;
   function native(k, back) {
-    const box = document.querySelector(NATIVE[k]), content = box?.querySelector(".drawer-content");
-    if (!content) {
-      toast("没有找到原版页面。", "warning");
-      return;
-    }
-    guard?.disconnect();
-    page?.show(false);
-    if (!content.classList.contains("openDrawer")) setTimeout(() => box.querySelector(".drawer-toggle")?.click(), 0);
-    let seen = false;
-    guard = new MutationObserver(() => {
-      const o = content.classList.contains("openDrawer");
-      if (o) seen = true;
-      else if (seen) {
-        guard.disconnect();
-        guard = null;
-        if (page) {
-          page.show(true);
-          if (section === 1) people?.refresh();
-          else if (section === 2) find2.again();
-          else if (section === 3) my.again();
-          else if (!section) load().catch(console.error);
-          back?.();
-        }
+    if (!openNative(NATIVE[k], () => {
+      if (page) {
+        if (section === 1) people?.refresh();
+        else if (section === 2) find2.again();
+        else if (section === 3) my.again();
+        else load().catch(console.error);
       }
-    });
-    guard.observe(content, { attributes: true, attributeFilter: ["class"] });
+      back?.();
+    })) toast("没有找到原版页面。", "warning");
   }
-  scope.add(() => guard?.disconnect());
-  const find2 = discover({ scope, app, native }), my = mine({ scope, app, native, page: () => page });
+  const find2 = discover({ scope, app, native, page: () => page }), my = mine({ scope, app, native, page: () => page });
   let to;
   async function openMine(tab) {
     to = tab;
@@ -658,7 +644,7 @@ export async function start(scope, app) {
     });
     p.back = async () => {
       if (section === 1 && people?.back()) return;
-      if (section === 3 && !await my.leave()) return;
+      if (section === 3 && !await my.leave() || section === 2 && !await find2.leave()) return;
       if (p.$("#panel")) p.$("#panel").remove();
       else if (inChat()) hide();
     };
@@ -823,9 +809,14 @@ export async function start(scope, app) {
     note = "正在读取";
     items = [];
     more = false;
+    if (at2 === 1 && !await make()) {
+      if (page === p) hide();
+      return;
+    }
     fillPage(p.$(".pg"), at2);
     if (at2) {
       w.reset(at2);
+      if (at2 === 1) people.settled();
       return;
     }
     try {
@@ -844,8 +835,6 @@ export async function start(scope, app) {
     save();
   }
   function hide() {
-    guard?.disconnect();
-    guard = null;
     page?.close();
   }
   follow(scope);
@@ -868,5 +857,10 @@ export async function start(scope, app) {
       scope.add(() => clearTimeout(t));
     }
   }
-  return { mine: openMine, rename, chatPinned: (k, f) => pins.has(k, f), pinChat: (k, f, on) => pins.set(k, f, on), open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
+  async function contactsPage() {
+    if (!page) return open(1);
+    page.show(true);
+    if (section !== 1) await go(1);
+  }
+  return { contacts: contactsPage, mine: openMine, rename, chatPinned: (k, f) => pins.has(k, f), pinChat: (k, f, on) => pins.set(k, f, on), open, native, togglePin, isPinned: (k) => settings().pins.includes(k), page: () => page };
 }

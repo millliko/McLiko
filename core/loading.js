@@ -1,7 +1,7 @@
-const url = new URL("../styles/loading.css", import.meta.url);
+const url = new URL("../styles/loading.css", import.meta.url), MARK = "html.mcliko-ld:not(#mcliko-x)";
 export function loadingPage() {
   if (!document.getElementById("preloader")) return;
-  const l = document.createElement("link");
+  const root = document.documentElement, l = document.createElement("link");
   l.id = "mcliko-loading";
   l.rel = "stylesheet";
   l.href = url.href;
@@ -9,9 +9,11 @@ export function loadingPage() {
     if (document.getElementById("preloader")) return;
     m.disconnect();
     l.remove();
+    root.classList.remove("mcliko-ld");
   };
   const m = new MutationObserver(off);
   m.observe(document.body, { childList: true });
+  root.classList.add("mcliko-ld");
   document.head.append(l);
 }
 export async function copyCss() {
@@ -20,7 +22,7 @@ export async function copyCss() {
     if (!t) return false;
     const text = `
 /* McLiko 加载页 开始 */
-${t.trim()}
+${t.trim().replaceAll(MARK, "html:has(>body>#preloader)")}
 /* McLiko 加载页 结束 */
 `;
     try {

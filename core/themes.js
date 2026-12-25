@@ -1,13 +1,15 @@
 import { ctx, stModule, settings, save } from "./st.js";
+import * as faces from "./faces.js";
+import { sum } from "./sum.js";
 export const STOCK = ["Dark Lite", "Dark V 1.0", "Azure", "Celestial Macaron", "Cappuccino"];
 const power = () => ctx().powerUserSettings, box = () => document.getElementById("themes"), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 export const theme = () => power().theme || "";
-export const css = () => power().custom_css_enabled === false ? "" : (power().custom_css || "").trim();
+export const css = faces.css;
 export const names = () => [...box()?.options || []].map((o) => o.value).filter(Boolean);
 export function active() {
-  const s = settings();
-  if (css() && (!s.enabled || s.coexist[theme()] !== "mcliko")) return "t:" + theme();
-  if (s.enabled) return "mcl";
+  const m = faces.mode();
+  if (css() && m !== "all") return "t:" + theme();
+  if (m !== "none") return "mcl";
   return theme() && !STOCK.includes(theme()) ? "t:" + theme() : "native";
 }
 export function wearing() {
@@ -21,11 +23,10 @@ const put = async (n) => {
   await wait(400);
 };
 const plain = () => STOCK.find((n) => names().includes(n));
-export async function use(app, k, { ask, lost, clean } = {}) {
-  const s = settings(), was = active();
-  if (k === "mcl") {
-    if (css()) s.coexist[theme()] = "mcliko";
-    else if (clean && !STOCK.includes(theme())) {
+export async function use(app, k, { lost, clean } = {}) {
+  const s = settings(), was = active(), other = () => css() || clean && !STOCK.includes(theme());
+  if (k === "mcl" || k === "native") {
+    if (other()) {
       const to = plain();
       if (!to) {
         lost?.();
@@ -33,35 +34,28 @@ export async function use(app, k, { ask, lost, clean } = {}) {
       }
       await put(to);
     }
-    await app.set(true);
-  } else if (k === "native") {
-    if (css() || clean && !STOCK.includes(theme())) {
-      const to = plain();
-      if (!to) {
-        lost?.();
-        return false;
-      }
-      if (ask && !await ask(to)) return false;
-      await put(to);
-    }
-    await app.set(false);
+    faces.put(k === "mcl" ? faces.ALL() : faces.NONE());
+    if (k === "mcl") s.enabled = true;
   } else {
-    const n = k.slice(2);
-    s.coexist[n] = "theme";
-    save();
-    if (theme() !== n) await put(n);
-    await app.refresh();
+    if (theme() !== k.slice(2)) await put(k.slice(2));
+    if (css() && faces.mode() === "all") delete s.faces[faces.key()];
+    await app.askFace();
   }
+  save();
+  await app.refresh();
   if (was !== active()) s.recent = [was, ...s.recent.filter((x) => x !== was)].slice(0, 6);
   save();
   return true;
 }
 let has = null, reading = null;
+export let sums = new Map();
 export function look() {
   return reading ??= (async () => {
     try {
       const r = await fetch("/api/settings/get", { method: "POST", headers: ctx().getRequestHeaders(), body: "{}" });
-      has = r.ok ? new Map(((await r.json()).themes || []).map((t) => [t.name, !!String(t.custom_css || "").trim()])) : new Map();
+      const list = r.ok ? (await r.json()).themes || [] : [];
+      has = new Map(list.map((t) => [t.name, !!String(t.custom_css || "").trim()]));
+      sums = new Map(list.map((t) => [t.name, sum(t)]));
     } catch {
       has = new Map();
     }
@@ -70,6 +64,10 @@ export function look() {
     }, 6e4);
   })();
 }
+export const reread = () => {
+  reading = null;
+  return look();
+};
 export async function styled(n) {
   await look();
   return has.get(n) ?? true;
@@ -132,8 +130,40 @@ export function paint(key, rgba) {
 }
 export function setCss(text) {
   if (text === (power().custom_css || "")) return;
-  if (text.trim() && settings().enabled) settings().coexist[theme()] ??= "mcliko";
+  if (text.trim() && settings().enabled && !css()) settings().faces["t:" + theme()] ??= { ...faces.get("") };
   drive(KEYS.custom_css, text);
+}
+export async function bring(t) {
+  const i = el("ui_preset_import_file"), d = new DataTransfer();
+  d.items.add(new File([JSON.stringify(t)], t.name + ".json", { type: "application/json" }));
+  const from = theme(), stop = Date.now() + 6e4;
+  i.files = d.files;
+  i.dispatchEvent(new Event("change", { bubbles: true }));
+  while (!names().includes(t.name)) {
+    if (Date.now() > stop || !i.files.length && !document.querySelector("dialog.popup[open]") && Date.now() > stop - 57e3) throw new Error("没有导入");
+    await wait(100);
+  }
+  await wait(300);
+  if (theme() !== from) {
+    power().theme = from;
+    box().value = from;
+    save();
+  }
+}
+export async function swap(name, next) {
+  const p = power(), was = { theme: p.theme }, keys = Object.keys(KEYS).filter((k) => k in next);
+  for (const k of keys) was[k] = p[k];
+  p.theme = name;
+  for (const k of keys) p[k] = next[k];
+  el("ui-preset-update-button").click();
+  await wait(900);
+  if (was.theme === name) {
+    await put(name);
+    return;
+  }
+  Object.assign(p, was);
+  box().value = was.theme;
+  save();
 }
 export const unsaved = () => !!settings().unsaved && settings().unsaved === (theme() || "-");
 export function watch(scope, changed) {
@@ -197,14 +227,13 @@ export async function through(button, value) {
   }
 }
 const mine = (from, to) => {
-  const s = settings().coexist;
-  if (s[from] !== void 0) s[to] = s[from];
+  const s = settings().faces;
+  if (s["t:" + from]) s["t:" + to] = { ...s["t:" + from] };
 };
 export async function saveAs(name) {
   const from = theme();
   if (names().includes(name)) throw Object.assign(new Error("重名"), { same: true });
   mine(from, name);
-  if (css() && settings().enabled) settings().coexist[name] = "mcliko";
   await through(el("ui-preset-save-button"), name);
   for (let i = 0; i < 100 && theme() === from; i++) await wait(50);
   const to = theme();
@@ -222,6 +251,7 @@ async function erase(name) {
   [...box().options].find((o) => o.value === name)?.remove();
   const s = settings();
   delete s.coexist[name];
+  delete s.faces["t:" + name];
   s.recent = s.recent.filter((k) => k !== "t:" + name);
   save();
 }

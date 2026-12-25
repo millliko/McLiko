@@ -14,7 +14,7 @@ async function css(name) {
   }
 }
 const open = new Set();
-const inset = (side) => {
+export const inset = (side) => {
   const d = document.createElement("div");
   d.style.cssText = `position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;padding-top:env(safe-area-inset-${side})`;
   document.documentElement.append(d);
@@ -40,11 +40,14 @@ function fit() {
 }
 const paper = () => document.documentElement.classList.toggle("mcl-paper", [...open].some((p) => !p.clear && p.host.style.display !== "none"));
 const still = () => matchMedia("(prefers-reduced-motion:reduce)").matches;
-const EASE = { duration: 750, easing: "cubic-bezier(.3,.75,.2,1)", fill: "both" }, FULL = { clipPath: "inset(0px 0px 0px 0px round 0px)" };
-let seed = null;
+const EASE = { duration: 750, easing: "cubic-bezier(.3,.75,.2,1)", fill: "both" }, FULL = { clipPath: "inset(0px 0px 0px 0px round 0px)" }, REST = { transform: "translateX(0)" }, SLIDE = { duration: 500, easing: "cubic-bezier(.3,.7,.2,1)" };
+let seed = null, tapAt = 0;
 export function growFrom(el, round = 18) {
   const b = el.getBoundingClientRect();
   seed = { at: Date.now(), box: { clipPath: `inset(${b.top}px ${Math.max(0, window.innerWidth - b.right)}px ${Math.max(0, tall() - b.bottom)}px ${b.left}px round ${round}px)` } };
+}
+export function slideIn() {
+  seed = { at: Date.now(), slide: true, box: { transform: "translateX(100%)" } };
 }
 const SWALLOW = ["keydown", "keyup", "keypress", "click", "mousedown", "mouseup", "pointerdown", "pointerup", "touchstart", "touchend", "touchmove", "input", "change", "wheel"];
 export class Page {
@@ -58,7 +61,7 @@ export class Page {
     p.host = document.createElement("div");
     p.host.className = "mcl-host";
     p.host.dataset.page = o.id;
-    p.host.style.cssText = `position:fixed;left:0;top:0;margin:0;padding:0;z-index:${o.z || 3500};display:block;`;
+    p.host.style.cssText = `position:fixed;left:0;top:calc(var(--mcliko-up,0px)*-1);margin:0;padding:0;z-index:${o.z || 3500};display:block;`;
     for (const t of SWALLOW) p.host.addEventListener(t, (e) => e.stopPropagation(), { passive: true });
     p.root = p.host.attachShadow({ mode: "open" });
     p.root.innerHTML = `<style>${text}</style><div class="app ${o.clear ? "clear" : ""}" role="dialog" aria-label="${esc(o.label)}"></div>`;
@@ -76,7 +79,8 @@ export class Page {
     if (seed && !o.clear) {
       if (Date.now() - seed.at < 4e3 && !still()) {
         p.seed = seed.box;
-        p.host.animate([p.seed, FULL], { ...EASE, fill: "backwards" });
+        p.slide = seed.slide;
+        p.host.animate([p.seed, p.slide ? REST : FULL], { ...EASE, ...p.slide ? SLIDE : {}, fill: "backwards" });
       }
       seed = null;
     }
@@ -94,6 +98,8 @@ export class Page {
       if (!t || t.disabled) return;
       const f = map[t.dataset.a];
       if (!f) return;
+      tap = t;
+      tapAt = Date.now();
       try {
         await f(t, e);
       } catch (err) {
@@ -152,9 +158,9 @@ export class Page {
     if (this.seed && host.style.display !== "none" && !still()) {
       host.inert = true;
       host.style.pointerEvents = "none";
-      for (const e of this.app.children) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: "both" });
-      host.animate([FULL, this.seed], EASE);
-      setTimeout(() => host.remove(), 740);
+      if (!this.slide) for (const e of this.app.children) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: "both" });
+      host.animate([this.slide ? REST : FULL, this.seed], { ...EASE, ...this.slide ? SLIDE : {} });
+      setTimeout(() => host.remove(), this.slide ? 490 : 740);
     } else host.remove();
     paper();
     if (!open.size) window.removeEventListener("resize", fit);
@@ -162,13 +168,12 @@ export class Page {
   }
 }
 export function closeAll() {
-  watch?.disconnect();
-  watch = null;
+  document.querySelector(".mcl-host[data-page=back]")?.remove();
   for (const p of [...open]) p.close();
 }
-export async function sheetOnly(id, title, html, acts = {}, onHide) {
+export async function sheetOnly(id, title, html, acts = {}, onHide, css2 = []) {
   for (const p2 of [...open]) if (p2.id === "sheet:" + id) p2.close();
-  const p = await Page.create({ id: "sheet:" + id, css: [], label: title, clear: true, z: 3600 });
+  const p = await Page.create({ id: "sheet:" + id, css: css2, label: title, clear: true, z: 3600 });
   const wrap = Object.fromEntries(Object.entries(acts).map(([k, f]) => [k, (t, e) => f(t, e, p)]));
   p.sheet(title, html, wrap, () => {
     p.close();
@@ -176,29 +181,47 @@ export async function sheetOnly(id, title, html, acts = {}, onHide) {
   });
   return p;
 }
-let watch = null;
-export function openNative(sel, back) {
+let tap = null;
+const TITLE = { "rightNavHolder": "角色管理", "WI-SP-button": "世界书", "extensions-settings-button": "扩展", "persona-management-button": "用户角色管理", "backgrounds-button": "背景", "user-settings-button": "用户设置", "sys-settings-button": "API 连接", "ai-config-button": "AI 响应配置", "advanced-formatting-button": "高级格式化" };
+export function openNative(sel, back, title) {
   const box = document.querySelector(sel), c = box?.querySelector(".drawer-content");
   if (!c) return false;
+  const hid = [...open].filter((p) => p.host.style.display !== "none" && p.id !== "stage"), from = tap?.isConnected && Date.now() - tapAt < 4e3 && tap.getBoundingClientRect().width ? tap : null;
+  for (const p of [...hid]) if (p.hideSheet(true), p.clear) {
+    p.close();
+    hid.splice(hid.indexOf(p), 1);
+  }
+  import("./stage.js").then((m) => m.openStage({
+    drawer: sel,
+    title: title || TITLE[box.id] || "",
+    live: true,
+    from,
+    shown() {
+      for (const p of hid) if (open.has(p)) p.show(false);
+    },
+    leave() {
+      for (const p of hid) if (open.has(p)) p.show(true);
+    },
+    onClose: back
+  }));
+  return true;
+}
+export function openBar(e, name, back) {
+  if (e.id && e.querySelector(".drawer-content")?.id && e.querySelector(".drawer-toggle")) return openNative("#" + CSS.escape(e.id), back, name);
   const hid = [...open].filter((p) => p.host.style.display !== "none");
   for (const p of hid) {
     p.hideSheet(true);
     p.show(false);
   }
-  if (!c.classList.contains("openDrawer")) setTimeout(() => box.querySelector(".drawer-toggle")?.click(), 0);
-  let seen = false;
-  watch?.disconnect();
-  watch = new MutationObserver(() => {
-    if (c.classList.contains("openDrawer")) {
-      seen = true;
-      return;
-    }
-    if (!seen) return;
-    watch.disconnect();
-    watch = null;
+  const b = h(`<div class="mcl-host" data-page="back" style="position:fixed;left:16px;margin-top:calc(var(--mcliko-up,0px)*-1);top:${tall() - 64 - inset("bottom")}px;z-index:39000"></div>`);
+  b.attachShadow({ mode: "open" }).innerHTML = `<style>button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:7px;height:44px;padding:0 18px 0 14px;border-radius:22px 22px 22px 7px;background:#1b1b1d;color:#fff;font:13px -apple-system,"PingFang SC",sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent}svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}</style><button>${icon("back")}McLiko</button>`;
+  b.shadowRoot.querySelector("button").addEventListener("click", (x) => {
+    x.stopPropagation();
+    b.remove();
     for (const p of hid) if (open.has(p)) p.show(true);
     back?.();
   });
-  watch.observe(c, { attributes: true, attributeFilter: ["class"] });
+  document.body.append(b);
+  setTimeout(() => (e.querySelector(".drawer-toggle") || e.querySelector("button,[role=button],.menu_button,.interactable") || e).click(), 0);
   return true;
 }

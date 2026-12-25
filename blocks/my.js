@@ -1,3 +1,4 @@
+import * as choose from "./face.js";
 import { ctx, stModule, settings, toast, inChat } from "../core/st.js";
 import { esc, icon } from "../core/ui.js";
 import { shrink, cssUrl } from "../core/images.js";
@@ -72,11 +73,11 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
     () => `<div class="sc">${R("字体比例", KEYS.font_scale, 1) + R("聊天宽度", KEYS.chat_width) + R("模糊强度", KEYS.blur_strength) + R("文本阴影宽度", KEYS.shadow_width) + O("头像样式", KEYS.avatar_style, { 0: "圆形", 1: "矩形", 2: "正方形", 3: "圆角" }) + O("聊天风格", KEYS.chat_display, { 0: "扁平", 1: "气泡", 2: "文档" }) + O("媒体样式", KEYS.media_display, { list: "列表", gallery: "画廊" }) + O("通知", KEYS.toastr_position, PLACE)}</div>`,
     () => `<div class="sc"><div class="co">${COLOR.map(([k, t]) => `<div ${B} data-a="y-color" data-k="${k}"><i><s style="background:${esc(power()[k])}"></s></i>${t}</div>`).join("")}</div></div>`,
     () => `<div class="sc">${SHOW.map(([k, t]) => S(t, KEYS[k])).join("")}</div>`,
-    () => '<div class="cs"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocorrect="off" wrap="off" aria-label="自定义 CSS"></textarea></div>'
+    () => '<div class="cs"><pre aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="自定义 CSS"></textarea></div>'
   ];
   function skin() {
     const k = th.wearing(), a = all(), own = k[0] === "t";
-    return `<div class="h${open ? " o" : ""}">${drop(title(k), a.length)}${own ? `<u ${B} data-a="y-save">保存</u>` : "<u></u>"}${more}</div>${tabs(["外观", "颜色", "显示", "自定义 CSS"])}${VIEW[sub]()}${acts([["as", "另存为"], ...own ? [["name", "重命名"]] : [], ["out", "导出"], ...own ? [["gone", "删除"]] : []])}
+    return `<div class="h${open ? " o" : ""}">${drop(title(k), a.length)}${own ? `<u ${B} data-a="y-save">保存</u>` : "<u></u>"}${more}</div><div class="fg">${choose.button()}</div>${tabs(["外观", "颜色", "显示", "自定义 CSS"])}${VIEW[sub]()}${acts([["as", "另存为"], ...own ? [["name", "重命名"]] : [], ["out", "导出"], ...own ? [["gone", "删除"]] : []])}
 <div class="pk${open ? " o" : ""}"${open ? "" : " inert"}>${find("搜索美化", `<u ${B} data-a="y-in">导入</u>`)}<div class="ls"></div></div>`;
   }
   const USER = [
@@ -126,27 +127,67 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
     if (e) e.textContent = count.n;
   }
   function editor() {
-    const t = $(".cs textarea"), n = $(".cs pre");
-    let had = 0;
+    const box = $(".cs"), t = $(".cs textarea"), n = $(".cs pre"), m = document.createElement("div");
+    let had = [], pad = 0, wide = 0;
+    m.className = "mr";
+    m.setAttribute("aria-hidden", "true");
+    box.prepend(m);
     t.value = power().custom_css || "";
     const side = () => {
-      const from = Math.floor(t.scrollTop / 19);
-      n.textContent = Array.from({ length: Math.max(0, Math.min(had - from, 70)) }, (_, j) => from + j + 1).join("\n");
-      n.style.transform = `translateY(${from * 19 - t.scrollTop}px)`;
+      const top = t.scrollTop, end = top + t.clientHeight, k = m.children;
+      let a = 0, b = k.length - 1;
+      while (a < b) {
+        const c = a + b + 1 >> 1;
+        if (k[c].offsetTop <= top) a = c;
+        else b = c - 1;
+      }
+      let out = "";
+      for (let i = a; i < k.length && k[i].offsetTop < end; i++) out += `<i style="top:${k[i].offsetTop}px">${i + 1}</i>`;
+      n.innerHTML = out;
+      n.style.transform = `translateY(${-top}px)`;
+    };
+    const same = () => {
+      const off = (x) => {
+        m.style.setProperty("--x", x + "px");
+        return Math.abs(m.offsetHeight + 110 - t.scrollHeight);
+      };
+      if (m.offsetHeight + 110 <= t.clientHeight) return;
+      const a = off(0), b = a > 1 ? off(3) : 1e9;
+      pad = b < a ? 3 : 0;
+      m.style.setProperty("--x", pad + "px");
     };
     const lines = () => {
-      let k = 1, i = -1;
-      const s = t.value;
-      while ((i = s.indexOf("\n", i + 1)) > -1) k++;
-      if (k !== had) {
-        had = k;
-        side();
+      const now = t.value.split("\n");
+      let a = 0, b = 0;
+      const min = Math.min(now.length, had.length);
+      while (a < min && now[a] === had[a]) a++;
+      while (b < min - a && now[now.length - 1 - b] === had[had.length - 1 - b]) b++;
+      for (let i = had.length - b - a; i > 0; i--) m.children[a].remove();
+      const f = document.createDocumentFragment();
+      for (let i = a; i < now.length - b; i++) {
+        const d = document.createElement("div");
+        d.textContent = now[i] || "​";
+        f.append(d);
       }
+      m.insertBefore(f, m.children[a] || null);
+      had = now;
+      side();
+    };
+    const fit = () => {
+      if (!t.isConnected || t.clientWidth === wide) return;
+      wide = t.clientWidth;
+      same();
+      side();
     };
     t.addEventListener("input", lines);
     t.addEventListener("scroll", side, { passive: true });
     t.addEventListener("change", commit);
     lines();
+    fit();
+    new ResizeObserver(() => {
+      fit();
+      side();
+    }).observe(t);
   }
   function commit() {
     const t = $(".cs textarea");
@@ -371,8 +412,7 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
       return;
     }
     if (busy || !await settle(now)) return;
-    const heavy = k === "native" || k[0] === "t" && await th.styled(k.slice(2));
-    if (heavy && !await page().ask(`换成「${title(k)}」`, "McLiko 的页面会先收起来。要回来，点输入栏左边的「更多」，再点 McLiko。", "换")) return;
+    if (k === "native" && !await page().ask(`换成「${title(k)}」`, "McLiko 的页面会先收起来。要回来，点输入栏左边的「更多」，再点 McLiko。", "换")) return;
     busy = true;
     open = false;
     try {
@@ -594,6 +634,7 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
         }
         await load();
       }),
+      face: () => choose.panel(app),
       "y-wear": (t) => wear(t.dataset.k),
       "y-save": () => {
         commit();

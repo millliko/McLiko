@@ -5,6 +5,7 @@ import { v, I, bloom, petal, PETAL, SHAPES, place, mist } from "../core/decor.js
 import * as chats from "../core/chats.js";
 import * as lore from "../core/lore.js";
 import * as me from "../core/personas.js";
+import * as faces from "../core/faces.js";
 const isPlain = (mes, m) => mes.classList.contains("smallSysMes") || ["narrator", "help", "welcome", "slash_commands", "formatting", "hotkeys", "macros", "welcome_prompt", "assistant_note", "comment"].includes(m.extra?.type);
 const DAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], SEASON = ["冬", "冬", "春", "春", "春", "夏", "夏", "夏", "秋", "秋", "秋", "冬"];
 const HI = "あなたに、ひとつ届きました";
@@ -97,7 +98,7 @@ export async function start(scope, app) {
     const last = c.chat.findLast((m) => !m.is_user && !isPlain(top, m)), t = last && chats.ago(chats.moment(last.send_date));
     put(T(".on span"), t ? t + "に返信" : "");
     put(T(".al"), `全${c.chat.length}話`);
-    T("[data-t=book]").style.visibility = app.isOn("world") || !settings().blocks.world ? "" : "hidden";
+    T("[data-t=book]").style.visibility = app.isOn("world") || !faces.get().world ? "" : "hidden";
   }
   let seq = 0;
   async function counts() {

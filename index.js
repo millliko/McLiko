@@ -1,12 +1,15 @@
 import { ctx, settings, save, toast } from "./core/st.js";
 import { Scope } from "./core/scope.js";
 import { closeAll, sheetOnly } from "./core/page.js";
+import { closeStage } from "./core/stage.js";
 import { esc } from "./core/ui.js";
 import { loadingPage } from "./core/loading.js";
+import * as faces from "./core/faces.js";
+import * as full from "./core/full.js";
 const DEF = {
-  chat: { name: "聊天页", note: "顶栏、正文、输入栏", visual: true },
+  chat: { name: "聊天页", note: "顶栏、正文、输入栏" },
   world: { name: "世界书", note: "从聊天顶栏的小书进入" },
-  home: { name: "消息首页", note: "代替欢迎页，带角落滚轮", visual: true },
+  home: { name: "消息首页", note: "代替欢迎页，带角落滚轮" },
   api: { name: "侧栏和 API", note: "在消息首页左上角" },
   preset: { name: "生成预设", note: "从侧栏进入" }
 };
@@ -18,7 +21,6 @@ export const app = {
   isOn: (id) => !!running[id],
   failed: (id) => failed.has(id),
   api: (id) => running[id]?.api,
-  dormant,
   set,
   setBlock,
   restoreAll,
@@ -27,13 +29,11 @@ export const app = {
     listeners.add(fn);
     return () => listeners.delete(fn);
   },
-  openCenter
+  openCenter,
+  askFace
 };
 const themeName = () => ctx().powerUserSettings.theme || "";
-const themeCss = () => ctx().powerUserSettings.custom_css_enabled === false ? "" : (ctx().powerUserSettings.custom_css || "").trim();
-function dormant() {
-  return !!themeCss() && settings().coexist[themeName()] !== "mcliko";
-}
+const themeCss = faces.css;
 async function start(id) {
   if (running[id]) return;
   const scope = new Scope();
@@ -63,17 +63,38 @@ function muteTheme(on) {
   if (on) el.media = "not all";
   else if (el.media === "not all") el.removeAttribute("media");
 }
+let glue = null;
+async function extras(on) {
+  if (!on) {
+    glue?.stop();
+    glue = null;
+    return;
+  }
+  if (glue) return;
+  const scope = glue = new Scope();
+  try {
+    const [a, b] = await Promise.all([import("./blocks/face.js"), import("./core/links.js")]);
+    if (!scope.closed) {
+      a.mountNative(app, scope);
+      b.links(app, scope);
+      full.start(scope);
+    }
+  } catch (e) {
+    console.error("[McLiko]", e);
+  }
+}
 let queue = Promise.resolve();
 function refresh() {
   queue = queue.then(async () => {
-    const s = settings(), sleep = dormant();
-    const want = Object.keys(DEF).filter((id) => s.enabled && s.blocks[id] && !(DEF[id].visual && sleep));
-    const visual = want.some((id) => DEF[id].visual);
+    const s = settings(), f = faces.get();
+    const want = Object.keys(DEF).filter((id) => s.enabled && f[id]);
     for (const id of Object.keys(DEF)) if (!want.includes(id)) stop(id);
-    muteTheme(visual && !!themeCss());
+    muteTheme(want.includes("chat") && !!themeCss());
     for (const id of want) await start(id);
-    for (const f of listeners) try {
-      f();
+    await extras(s.enabled);
+    if (s.enabled) full.apply();
+    for (const f2 of listeners) try {
+      f2();
     } catch (e) {
       console.error("[McLiko]", e);
     }
@@ -83,47 +104,28 @@ function refresh() {
 async function set(on) {
   settings().enabled = on;
   save();
-  if (on) await askTheme();
   await refresh();
+  if (on) import("./core/pairs.js").then((m) => m.wake()).catch((e) => console.error("[McLiko]", e));
 }
 async function setBlock(id, on) {
-  settings().blocks[id] = on;
+  faces.put({ [id]: on });
   failed.delete(id);
-  save();
   await refresh();
 }
 async function restoreAll() {
   settings().enabled = false;
   save();
   await refresh();
+  await import("./core/scripts.js").then((m) => m.halt()).catch((e) => console.error("[McLiko]", e));
+  await import("./core/pairs.js").then((m) => m.halt()).catch((e) => console.error("[McLiko]", e));
+  closeStage(true);
   closeAll();
   toast("已恢复原版界面。想再打开，从扩展里的 McLiko 进入。");
 }
-let asking = false;
-async function askTheme() {
-  const s = settings(), name = themeName();
-  if (!s.enabled || !themeCss() || s.coexist[name] || asking) return;
-  asking = true;
-  await new Promise(async (res) => {
-    const pick = (v) => (t, e, p) => {
-      s.coexist[name] = v;
-      save();
-      p.close();
-      res();
-    };
-    await sheetOnly(
-      "theme",
-      "现在用哪个界面？",
-      `<p class="note">你正在使用美化「${esc(name || "自定义 CSS")}」，它和 McLiko 会改同样的地方。选一次就会记住，之后可以在 McLiko 的「界面」里改。</p><button class="ln" data-a="theme">继续用这套美化<small>McLiko 的界面先休息</small></button><button class="ln" data-a="mcl">用 McLiko 界面<small>美化的设置不会被改动</small></button>`,
-      { theme: pick("theme"), mcl: pick("mcliko") },
-      () => {
-        s.coexist[name] ??= "theme";
-        save();
-        res();
-      }
-    );
-  });
-  asking = false;
+async function askFace() {
+  if (!settings().enabled || !themeCss() || faces.known()) return null;
+  const m = await import("./blocks/face.js");
+  return m.ask(app);
 }
 async function openCenter(tab) {
   try {
@@ -145,7 +147,7 @@ function mountEntry() {
 <div class="flex-container"><div class="menu_button menu_button_icon" data-mcl-go="open">打开 McLiko</div><div class="menu_button menu_button_icon" data-mcl-go="restore">全部恢复原版</div></div></div></div>`;
     const sync = () => box.querySelectorAll("[data-mcl]").forEach((i) => {
       const id = i.dataset.mcl, s = settings();
-      i.checked = id === "all" ? s.enabled : s.blocks[id];
+      i.checked = id === "all" ? s.enabled : faces.get()[id];
       if (id !== "all") i.disabled = !s.enabled;
     });
     box.addEventListener("change", (e) => {
@@ -177,20 +179,29 @@ async function boot() {
   settings();
   mountEntry();
   let last = themeName() + themeCss().length;
-  ctx().eventSource.on(ctx().eventTypes.SETTINGS_UPDATED, async () => {
+  const bg = await import("./core/looks-bg.js").catch((e) => console.warn("[McLiko]", e));
+  const changed = async () => {
     const now = themeName() + themeCss().length;
     if (now === last) return;
     last = now;
-    await askTheme();
+    await bg?.follow().catch((e) => console.warn("[McLiko]", e));
     await refresh();
-  });
-  await askTheme();
+  };
+  ctx().eventSource.on(ctx().eventTypes.SETTINGS_UPDATED, changed);
+  document.addEventListener("change", (e) => {
+    if (e.target?.id !== "themes" || !e.isTrusted) return;
+    setTimeout(async () => {
+      if (await askFace()) await refresh();
+    }, 350);
+  }, true);
   await refresh();
+  import("./core/scripts.js").then((m) => m.boot(app)).catch((e) => console.error("[McLiko]", e));
+  import("./core/pairs.js").then((m) => m.boot(app)).catch((e) => console.error("[McLiko]", e));
   setTimeout(() => import("./blocks/update.js").then((m) => m.daily()).catch((e) => console.warn("[McLiko]", e)), 4e3);
 }
 const c = ctx();
 try {
-  if (c.extensionSettings.mcliko?.enabled) loadingPage();
+  if (c.extensionSettings.mcliko?.enabled && faces.get().load) loadingPage();
 } catch (e) {
   console.warn("[McLiko] 加载页", e);
 }
