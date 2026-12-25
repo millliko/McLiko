@@ -47,8 +47,8 @@ html[data-snow-pile="off"] .snowcap{display:none}
    radial-gradient(circle at 50% calc(50% - var(--dd)*7%),var(--sc-fill) 43.6%,transparent 44.2%);
   -webkit-mask:radial-gradient(circle at 50% 50%,transparent 42.4%,#000 43.2%);mask:radial-gradient(circle at 50% 50%,transparent 42.4%,#000 43.2%)}
 #send_form{position:relative}
-/* 生成提示：停止键换成转动的小雪花 */
-/* 入口小雪花 + 设置页 */
+
+
 #snowfx-btn{position:absolute;z-index:6;width:40px;height:40px;right:8px;top:0;display:flex;align-items:center;justify-content:center;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #snowfx-btn svg{width:17px;height:17px;opacity:.5;transition:opacity .2s,transform .6s}
 #snowfx-btn:active svg,#snowfx-btn.on svg{opacity:1;transform:rotate(60deg)}

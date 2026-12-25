@@ -2210,7 +2210,7 @@ ${L.join("\n")}
       }
     }
     let active = false, styleEl = null, dead = false;
-    const CSS = `/* ===== 平安夜：基础层 ===== */
+    const CSS = `
 @keyframes mkSpin{to{transform:rotate(360deg)}}
 @keyframes mkEq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
 #mk-snow{position:fixed;left:0;top:0;z-index:3005;pointer-events:none;transition:opacity .5s}
@@ -2220,19 +2220,19 @@ html:has(.drawer-icon.openIcon) #mk-snow,html:has(.drawer-icon.openIcon) .mk-lyr
 .mk-tip.on{opacity:1;transform:translate(-50%,0)}
 .mk-shade{position:fixed;left:0;top:0;z-index:3099;background:rgba(0,0,0,.07);opacity:0;pointer-events:none;transition:opacity .4s}
 .mk-shade.on{opacity:1;pointer-events:auto}
-/* 欢迎页接管时，藏起原生欢迎面板 */
+
 #chat.mk-welcome>:not(.mk-wel){display:none!important}
-/* 状态栏标签还没写完：先不露出原文 */
+
 .mes.mk-wait .mes_text{visibility:hidden}
 .mes_text snow_bar{display:none}
-/* 名字下面：正在播放 */
+
 .mes>.mk-np{position:absolute;left:50%;top:124px;text-shadow:0 1px 6px rgba(0,0,0,.7);z-index:2;transform:translateX(-50%);max-width:78%}
 .mk-np{display:flex;align-items:center;gap:6px;min-width:0;font-size:8px;line-height:16px;letter-spacing:.4px;color:#cfcfcd;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:-apple-system,"Hiragino Sans","PingFang SC",sans-serif}
 .mk-np b{font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .mk-np span{flex:none;color:#7e7e7c;max-width:40%;overflow:hidden;text-overflow:ellipsis}
 .mk-np em{font-style:normal;flex:none}
 .mk-np:not(.mk-on) .mk-dk{animation-play-state:paused}
-/* 输入栏上方：浮动歌词 */
+
 .mk-lyr{position:fixed;z-index:3004;height:34px;text-align:center;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .8s;font-family:-apple-system,"Hiragino Sans","PingFang SC",sans-serif;-webkit-tap-highlight-color:transparent}
 .mk-lyr.on{opacity:1;pointer-events:auto}
 .mk-lyr>div{position:absolute;left:0;right:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 6px rgba(0,0,0,.6)}
@@ -2240,21 +2240,21 @@ html:has(.drawer-icon.openIcon) #mk-snow,html:has(.drawer-icon.openIcon) .mk-lyr
 .mk-lyr .mk-nx{top:18px;font-size:8px;letter-spacing:.8px;color:#7e7e7c;line-height:12px}
 .mk-lyr .out{opacity:0;filter:blur(5px);transform:translateY(-6px)}
 .mk-lyr .in{opacity:0;filter:blur(5px);transform:translateY(5px);transition:none}
-/* 面板外壳 */
+
 .mk-pn,.mk-wel{font-family:-apple-system,"Hiragino Sans","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
 .mk-pn input,.mk-wel input{-webkit-appearance:none;appearance:none;flex:1;min-width:0;width:auto;height:100%;margin:0;padding:0;border:0!important;outline:0!important;box-shadow:none!important;background:none!important;color:#e6e6e4;font:inherit;font-size:10px;letter-spacing:.5px}
 .mk-pn input::placeholder,.mk-wel input::placeholder{color:#555553;opacity:1}
 .mk-pn input::-webkit-search-cancel-button,.mk-wel input::-webkit-search-cancel-button{-webkit-appearance:none;display:none}
-/* 顶栏放歌时：标题、第二行截断，不压到右边 */
+
 html.mk-tbm #top-settings-holder::before{max-width:100px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 悬浮歌词背后的暗雾：从歌词上方慢慢变浓，往下融进输入栏自己的雾（只在歌词出现时显示） */
+
 .mk-lyrbg{position:fixed;z-index:3003;pointer-events:none;opacity:0;
   background:linear-gradient(rgba(13,13,13,0),rgba(13,13,13,.32) 50%,rgba(13,13,13,.46));
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);
   -webkit-mask-image:linear-gradient(transparent,rgba(0,0,0,.6) 28%,#000 50%,#000 72%,transparent);mask-image:linear-gradient(transparent,rgba(0,0,0,.6) 28%,#000 50%,#000 72%,transparent)}
 .mk-lyrbg.on{opacity:1}
-/* 面板（来自预览） */
+
 .mk-pn{position:absolute;left:0;right:0;bottom:0;z-index:11;height:580px;border-radius:28px 28px 0 0;background:#0f0f0f;box-shadow:inset 0 .5px 0 rgba(255,255,255,.12),0 -20px 60px rgba(0,0,0,.5);overflow:hidden;transform:translateY(105%);transition:transform .6s cubic-bezier(.32,.72,0,1)}
 .mk-pn.on{transform:none}
 .mk-pn .mk-grab{position:absolute;left:50%;top:8px;margin-left:-17px}
@@ -2392,7 +2392,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-pn .mk-seg3 span{flex:1;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:9px;color:#7e7e7c;cursor:pointer;line-height:11px;transition:color .4s}
 .mk-pn .mk-seg3 span small{font-size:6px;color:#4f4f4d}
 .mk-pn .mk-seg3 span.on{color:#ededeb}
-/* ===== 面板（补充） ===== */
+
 .mk-pn{position:fixed!important;left:0;right:auto!important;bottom:auto!important;z-index:3100;color:#cfcfcd;font-size:10px;line-height:normal;text-align:left}
 .mk-pn .mk-grab{width:34px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);cursor:pointer;z-index:3}
 .mk-pn .mk-grab::after{content:"";position:absolute;left:-20px;right:-20px;top:-10px;bottom:-12px}
@@ -2444,7 +2444,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-pn .mk-bth .mk-ls{margin:0;cursor:pointer}
 .mk-pn .mk-bth .mk-rp{z-index:2}
 .mk-pn .mk-chips span,.mk-pn .mk-seg3 span,.mk-pn .mk-seg4 span,.mk-pn .mk-links span{-webkit-user-select:none;user-select:none}
-/* ===== Photo 图片页 ===== */
+
 .mk-pn .mk-links{gap:11px}
 .mk-pn .mk-ph .mk-map{position:absolute;left:0;top:6px;width:150px;height:262px;border-radius:24px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);overflow:hidden}
 .mk-pn .mk-ph .mk-cvb{position:absolute;left:0;right:0;top:0;height:118px;background:linear-gradient(135deg,#8a8a86,#3a3a38 60%,#222) center/cover no-repeat}
@@ -2495,18 +2495,18 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-pn{background:linear-gradient(170deg,rgba(82,82,80,.21),rgba(24,24,24,.31) 46%,rgba(14,14,14,.43));-webkit-backdrop-filter:blur(9px) saturate(1.45) brightness(1.08);backdrop-filter:blur(9px) saturate(1.45) brightness(1.08)}
 .mk-pn .mk-ph .mk-bgst{position:absolute;left:0;right:0;top:470px;margin:0}
 .mk-pn .mk-ph .mk-bgm{position:absolute;left:0;right:0;top:490px;grid-template-columns:1fr 1fr;padding-bottom:30px}
-/* 守夜：进度条下面两个时间之间 */
+
 .mk-pn .mk-tms{align-items:flex-start}
 .mk-pn .mk-nw{position:relative;cursor:pointer;text-align:center;padding:6px 14px 16px;margin:-6px -14px -16px;-webkit-user-select:none;user-select:none}
 .mk-pn .mk-nw b{display:block;font-weight:400;font-size:7px;letter-spacing:1.4px;color:#4f4f4d;white-space:nowrap;transition:color .8s}
 .mk-pn .mk-nw b i{display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;margin-right:5px;vertical-align:1.5px}
 .mk-pn .mk-nw small{position:absolute;left:50%;top:17px;transform:translateX(-50%);white-space:nowrap;font-size:6.5px;letter-spacing:.4px;color:#3f3f3d;transition:color .8s}
 .mk-pn .mk-nw.on b{color:#c9c9c7}.mk-pn .mk-nw.on small{color:#6a6a68}
-/* 歌单：陪过 */
+
 .mk-pn .mk-song .mk-w{display:block;margin-top:2px;font-size:6.5px;letter-spacing:.6px;color:#4a4a48;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mk-pn .mk-song .mk-w span{color:#7a7a78;letter-spacing:.3px}
 .mk-pn .mk-song.lk small{color:#454543}
-/* 欢迎页（来自预览） */
+
 .mk-wel .mk-date{font-size:8.5px;letter-spacing:1.2px;color:#6a6a68}
 .mk-wel .mk-hello{display:flex;align-items:flex-end;justify-content:space-between;margin-top:5px}
 .mk-wel .mk-hello b{font-weight:300;font-size:19px;letter-spacing:1px;color:#ededeb}
@@ -2573,7 +2573,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-eqs i{width:1.5px;height:8px;border-radius:1px;background:#9a9a98;transform-origin:50% 100%;animation:mkEq 1.8s ease-in-out infinite}
 .mk-eqs i:nth-child(2){animation-delay:-.6s}
 .mk-eqs i:nth-child(3){animation-delay:-1.2s}
-/* ===== 欢迎页（补充） ===== */
+
 .mk-wel{box-sizing:border-box;width:100%;max-width:620px;margin:0 auto;align-self:center;flex:none;padding:22px 16px 40px;color:#cfcfcd;font-size:10px}
 .mk-wel .mk-av{background-size:cover;background-position:center}
 .mk-wel .mk-search input{font-size:9.5px}
@@ -2597,7 +2597,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-wel .mk-nowl u{flex:none}
 .mk-wel .mk-crow .mk-mid{min-width:0}
 .mk-wel .mk-crow .mk-mid b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 收起时预览模糊，Show 显示 后变清楚；展开后藏起 */
+
 .mk-wel .mk-pv{transition:filter .6s ease,opacity .6s ease;-webkit-user-select:none;user-select:none}
 .mk-wel:not(.mk-show) .mk-pv{filter:blur(3.2px);opacity:.75}
 .mk-wel .mk-grow.open .mk-pv{display:none}
@@ -2605,7 +2605,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-wel .mk-sec .mk-eye small{font-size:6.5px;color:#4f4f4d;margin-left:2px;letter-spacing:.3px}
 .mk-wel .mk-sec .mk-eye i{width:11px;height:11px;background:#6a6a68;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat;--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='.9' stroke-linecap='round'%3E%3Cpath d='M1.2 6C2.5 3.8 4.1 2.8 6 2.8S9.5 3.8 10.8 6C9.5 8.2 7.9 9.2 6 9.2S2.5 8.2 1.2 6z'/%3E%3Ccircle cx='6' cy='6' r='1.6'/%3E%3Cpath d='M2 10.2L10 1.8'/%3E%3C/svg%3E")}
 .mk-wel .mk-sec .mk-eye.on i{--m:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='.9'%3E%3Cpath d='M1.2 6C2.5 3.8 4.1 2.8 6 2.8S9.5 3.8 10.8 6C9.5 8.2 7.9 9.2 6 9.2S2.5 8.2 1.2 6z'/%3E%3Ccircle cx='6' cy='6' r='1.6'/%3E%3C/svg%3E")}
-/* 展开后：每个聊天档露出最后一句，最多三行 */
+
 .mk-wel .mk-file{align-items:flex-start}
 .mk-wel .mk-file::before{margin-top:5px}
 .mk-wel .mk-file .mk-fm b{white-space:normal;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:14px;color:#b5b5b3}
@@ -2614,7 +2614,7 @@ html.mk-tbm #top-settings-holder::after{max-width:122px;overflow:hidden;text-ove
 .mk-wel .mk-file .mk-fm small em{font-style:normal;color:#6a6a68}
 .mk-wel .mk-file .mk-ic{margin-top:2px}
 .mk-wel .mk-files{transition:none}
-/* 磨砂模式下的搜索框、切换条与件数 */
+
 html:not(.mk-bg-black) .mk-wel .mk-search{background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);color:#9a9a98}
 html:not(.mk-bg-black) .mk-wel .mk-search i{border-color:#9a9a98}
 html:not(.mk-bg-black) .mk-wel .mk-search i::after{background:#9a9a98}
@@ -2623,24 +2623,24 @@ html:not(.mk-bg-black) .mk-wel .mk-seg div.on{background:rgba(255,255,255,.12);b
 html:not(.mk-bg-black) .mk-wel .mk-seg div:not(.on){color:#a6a6a4}
 html:not(.mk-bg-black) .mk-wel .mk-seg div span{color:#8f8f8d}
 html:not(.mk-bg-black) .mk-wel .mk-cnt{background:rgba(255,255,255,.09);color:#b0b0ae}
-/* 今夜听了多久 */
+
 .mk-wel .mk-hello .mk-tn{flex:none;text-align:right;font-size:7px;letter-spacing:1.6px;color:#8a8a88;padding-bottom:2px;white-space:nowrap}
 .mk-wel .mk-hello .mk-tn i{display:inline-block;width:3px;height:3px;border-radius:50%;background:#bdbdbb;margin-right:5px;vertical-align:1.5px;animation:mk-tnb 3.6s ease-in-out infinite}
 .mk-wel .mk-hello .mk-tn em{font-style:normal;font-size:9px;letter-spacing:.4px;color:#cfcfcd;margin-left:4px}
 .mk-wel .mk-hello .mk-tn span{display:block;font-size:6.5px;letter-spacing:.4px;color:#5c5c5a;margin-top:3px}
 @keyframes mk-tnb{50%{opacity:.25}}
-/* ===== 灯下の雪 · 状态栏 ===== */
+
 .mk-ls{position:relative;height:226px;margin:0 0 6px;color:#f2f2ee;cursor:pointer;text-align:left;line-height:normal;font-style:normal;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(transparent,#000 8%,#000 88%,transparent),linear-gradient(90deg,transparent,#000 6%,#000 94%,transparent);mask-composite:intersect;font-family:-apple-system,"Hiragino Sans","PingFang SC",sans-serif;-webkit-font-smoothing:antialiased}
 .mk-ls svg.lp{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;pointer-events:none;translate:var(--sx,0px) 0;transition:translate 1.1s cubic-bezier(.32,.72,0,1)}
 .mk-ls canvas{position:absolute;left:0;top:0;pointer-events:none}
-/* 常态：灯一直亮着，只有呼吸 */
+
 .mk-ls .on1{animation:mkLsBr 6s ease-in-out infinite alternate}
 .mk-ls .halo{transform-box:fill-box;transform-origin:center;animation:mkLsHb 7s ease-in-out infinite alternate}
 .mk-ls .far{animation:mkLsFb 5s ease-in-out infinite alternate var(--dl)}
 .mk-ls .ici{transform-box:fill-box;transform-origin:50% 0}
 .mk-ls .drip{opacity:0;animation:mkLsDr 5s ease-in infinite var(--dl)}
 .mk-ls .spk{opacity:0;transform-box:fill-box;transform-origin:center;animation:mkLsTw var(--d) ease-in-out infinite alternate var(--dl)}
-/* 入场：从暗里慢慢亮起来（只有最新一层第一次出现时） */
+
 .mk-ls.mk-in .on1{opacity:0;animation:mkLsOn 2.6s steps(1) forwards 2.6s,mkLsBr 6s ease-in-out infinite alternate 5.6s}
 .mk-ls.mk-in .halo{opacity:0;animation:mkLsHa 3s cubic-bezier(.22,1,.36,1) forwards 3.2s,mkLsHb 7s ease-in-out infinite alternate 6.2s}
 .mk-ls.mk-in .cone,.mk-ls.mk-in .pool,.mk-ls.mk-in .lit2{opacity:0;animation:mkLsIn 3.4s ease forwards 3.3s}
@@ -2649,9 +2649,9 @@ html:not(.mk-bg-black) .mk-wel .mk-cnt{background:rgba(255,255,255,.09);color:#b
 .mk-ls.mk-in .far{opacity:0;animation:mkLsFar 2.6s ease forwards var(--dl),mkLsFb 5s ease-in-out infinite alternate calc(var(--dl) + 2.6s)}
 .mk-ls.mk-in .fp{opacity:0;animation:mkLsIn 2s ease forwards var(--dl)}
 .mk-ls.mk-in .ici{transform:scaleY(0);animation:mkLsIc 2.4s cubic-bezier(.22,1,.36,1) forwards var(--dl)}
-/* 点一下：灯闪一闪 */
+
 .mk-ls.mk-flk .on1{animation:mkLsOn 1.4s steps(1) forwards,mkLsBr 6s ease-in-out infinite alternate 1.4s}
-/* 不在最新几层 / 屏幕外：全部停住 */
+
 .mk-ls.mk-still,.mk-ls.mk-still *{animation-play-state:paused!important}
 @keyframes mkLsOn{0%{opacity:.5}6%{opacity:0}11%{opacity:.8}15%{opacity:.15}22%{opacity:.9}26%{opacity:.4}34%,100%{opacity:1}}
 @keyframes mkLsBr{from{opacity:1}to{opacity:.8}}
@@ -2666,7 +2666,7 @@ html:not(.mk-bg-black) .mk-wel .mk-cnt{background:rgba(255,255,255,.09);color:#b
 @keyframes mkLsIn{to{opacity:1}}
 .mk-ls .rt{position:absolute;right:24px;top:22px;bottom:42px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end}
 .mk-ls .rt.none{left:0;right:0;top:auto;bottom:24px;align-items:center}
-/* 自适应排版 */
+
 .mk-ls .lx{--u:1;--g:12px;display:flex;flex-direction:column;align-items:flex-end;text-align:right;transition:opacity .32s ease,filter .32s ease}
 .mk-ls .lx.fade{opacity:0;filter:blur(3px)}
 .mk-ls .lx.airy{--g:17px}.mk-ls .lx.dense{--g:9px}

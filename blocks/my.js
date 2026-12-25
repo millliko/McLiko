@@ -1,5 +1,5 @@
 import * as choose from "./face.js";
-import { ctx, stModule, settings, toast, inChat } from "../core/st.js";
+import { ctx, stModule, settings, toast, inChat, writing } from "../core/st.js";
 import { esc, icon } from "../core/ui.js";
 import { shrink, cssUrl } from "../core/images.js";
 import * as me from "../core/personas.js";
@@ -268,6 +268,7 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
       toast("先写一个名字。", "warning");
       return false;
     }
+    if (writing()) return false;
     busy = true;
     try {
       if (x.draft) {
@@ -439,6 +440,7 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
     link: links,
     face: chooseFace,
     async copy() {
+      if (writing()) return;
       const x = cur();
       busy = true;
       try {
@@ -578,6 +580,7 @@ ${acts([["link", "链接"], ["face", "更换头像"], ["copy", "复制"], ["del"
           }
           return;
         }
+        if (writing("正在生成，等它写完再换。")) return;
         const wide = open;
         $$("[data-a=y-me]").forEach((e) => e.classList.toggle("on", e.dataset.id === id));
         busy = true;

@@ -2,6 +2,7 @@ import { ctx, settings, save, stModule } from "./st.js";
 const ME = decodeURIComponent(new URL("..", import.meta.url).pathname).replace(/\/$/, "").split("/").pop();
 export const own = (id) => folder(id).slice(1) === ME;
 const HOME = { assets: "assets_container", attachments: "", caption: "caption_container", "connection-manager": "", expressions: "expressions_container", gallery: "", memory: "summarize_container", "quick-reply": "qr_container", "stable-diffusion": "sd_container", "token-counter": "", translate: "translation_container", tts: "tts_container", vectors: "vectors_container" };
+const TAKEN = new Set([...Object.values(HOME).filter(Boolean), "regex_container"]);
 const NAMES = { assets: "下载扩展程序和资源", attachments: "数据库", caption: "图片描述", "connection-manager": "连接配置", expressions: "角色表情", gallery: "画廊", memory: "总结", "quick-reply": "快速回复", "stable-diffusion": "图像生成", "token-counter": "Token 计数器", translate: "聊天翻译", tts: "TTS", vectors: "向量存储" };
 const manifests = {};
 const man = async (n) => {
@@ -26,7 +27,7 @@ function find(all, e) {
   }
   const known = /js-slash-runner$/i.test(e.id) && all.find((x) => x.box.id === "tavern_helper");
   if (known) return known;
-  const a = key(e.name), b = key(e.id), free = all.filter((x) => !x.used && !Object.values(HOME).includes(x.box.id) && x.box.id !== "regex_container");
+  const a = key(e.name), b = key(e.id), free = all.filter((x) => !x.used && !TAKEN.has(x.box.id));
   const title = (x) => key(x.title), ids = (x) => key([x.box.id, x.el.id, ...x.box.classList, ...x.el.classList].join(" ")), long = (s, n) => s.length > (/[^a-z0-9]/.test(s) ? 1 : 2) && s && n.includes(s);
   return free.find((x) => title(x) && (title(x) === a || title(x) === b)) || free.find((x) => long(a, title(x)) || long(title(x), a) || long(b, title(x))) || free.find((x) => long(b, ids(x)) || long(a, ids(x))) || null;
 }
@@ -50,7 +51,7 @@ export async function read() {
     const b = find(all, e);
     if (b) put(e, b);
   }
-  const free = () => all.filter((b) => !b.used && b.title && b.box.id !== "regex_container" && !Object.values(HOME).includes(b.box.id));
+  const free = () => all.filter((b) => !b.used && b.title && !TAKEN.has(b.box.id));
   const lone = list.filter((e) => e.on && e.third && !e.block && !e.own), rest = free();
   if (lone.length === 1 && rest.length === 1) put(lone[0], rest[0]);
   const third = all.filter((b) => b.of?.third || !b.of && free().includes(b)).map((b, i) => ({ key: "b" + i, el: b.el, box: b.box, name: b.of?.name || b.title, author: b.of?.author || "", version: b.of?.version || "" }));

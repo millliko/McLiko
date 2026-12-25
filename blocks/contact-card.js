@@ -337,7 +337,7 @@ ${esc(s)}</textarea>`;
   }
   const go = async (f, fresh) => {
     const k = "char:" + key;
-    if (await close()) await o.enter(k, f, fresh);
+    if (!o.stuck?.(k, f, fresh) && await close()) await o.enter(k, f, fresh);
   };
   const steps = {
     "k-close": close,

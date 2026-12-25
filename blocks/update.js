@@ -1,4 +1,4 @@
-import { ctx, settings, save, toast, stModule, generating } from "../core/st.js";
+import { ctx, settings, save, toast, stModule, generating, writing } from "../core/st.js";
 import { esc } from "../core/ui.js";
 import { Page } from "../core/page.js";
 const NAME = decodeURIComponent(new URL("..", import.meta.url).pathname.split("/").filter(Boolean).pop());
@@ -170,8 +170,9 @@ export async function open({ auto = false, onChange } = {}) {
     }
     p.actions({
       go() {
-        if (st === "done") location.reload();
-        else if (st === "same") return check(true);
+        if (st === "done") {
+          if (!writing()) location.reload();
+        } else if (st === "same") return check(true);
         else if (st !== "busy") return upgrade();
       },
       later() {

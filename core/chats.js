@@ -1,4 +1,4 @@
-import { ctx, stModule, who, generating, toast } from "./st.js";
+import { ctx, stModule, who, writing, reach } from "./st.js";
 import { plain } from "./ui.js";
 const post = (url, body) => fetch(url, { method: "POST", headers: ctx().getRequestHeaders(), body: JSON.stringify(body), cache: "no-cache" });
 const bare = (s) => String(s || "").replace(/\.jsonl$/, "");
@@ -43,19 +43,14 @@ export async function list(key) {
   }
   return a.sort((x, y) => y.at - x.at);
 }
-const free = () => {
-  if (!generating()) return true;
-  toast("正在生成，等它写完再来。", "warning");
-  return false;
-};
 export async function open(file) {
-  if (!free()) return false;
+  if (writing() || !await reach() || writing()) return false;
   const c = ctx(), key = who();
   if (c.getCurrentChatId() !== file) await (key.startsWith("group:") ? c.openGroupChat(key.slice(6), file) : c.openCharacterChat(file));
   return true;
 }
 export async function fresh() {
-  if (!free()) return false;
+  if (writing() || !await reach() || writing()) return false;
   await (await stModule("/script.js")).doNewChat({ deleteCurrentChat: false });
   return true;
 }

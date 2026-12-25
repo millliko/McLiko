@@ -16,3 +16,4 @@ html.mcliko-ld:not(#mcliko-x) body #toast-container{z-index:999999!important}
 @keyframes mcl-ld{to{transform:rotate(-360deg)}}
 @keyframes mcl-lf{to{background-position:92px 240px,-26px 120px,0 0}}
 @media (prefers-reduced-motion:reduce){html.mcliko-ld:not(#mcliko-x)::before,html.mcliko-ld:not(#mcliko-x) body::before,html.mcliko-ld:not(#mcliko-x) body::after,html.mcliko-ld:not(#mcliko-x) body #preloader#preloader,html.mcliko-ld:not(#mcliko-x) body #preloader#preloader::before{animation:none!important}}
+html.mcliko-ld.mcliko-ld-out:not(#mcliko-x)::before,html.mcliko-ld.mcliko-ld-out:not(#mcliko-x)::after,html.mcliko-ld.mcliko-ld-out:not(#mcliko-x) body::before,html.mcliko-ld.mcliko-ld-out:not(#mcliko-x) body::after,html.mcliko-ld.mcliko-ld-out:not(#mcliko-x) body #preloader#preloader{opacity:0!important;transition:opacity .35s ease!important;pointer-events:none!important}

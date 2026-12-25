@@ -3,7 +3,7 @@ import { Scope } from "./core/scope.js";
 import { closeAll, sheetOnly } from "./core/page.js";
 import { closeStage } from "./core/stage.js";
 import { esc } from "./core/ui.js";
-import { loadingPage } from "./core/loading.js";
+import { loadingPage, loaded } from "./core/loading.js";
 import * as faces from "./core/faces.js";
 import * as full from "./core/full.js";
 const DEF = {
@@ -194,17 +194,27 @@ async function boot() {
       if (await askFace()) await refresh();
     }, 350);
   }, true);
-  await refresh();
+  try {
+    await refresh();
+  } finally {
+    loaded();
+  }
   import("./core/scripts.js").then((m) => m.boot(app)).catch((e) => console.error("[McLiko]", e));
   import("./core/pairs.js").then((m) => m.boot(app)).catch((e) => console.error("[McLiko]", e));
   setTimeout(() => import("./blocks/update.js").then((m) => m.daily()).catch((e) => console.warn("[McLiko]", e)), 4e3);
 }
 const c = ctx();
 try {
-  if (c.extensionSettings.mcliko?.enabled && faces.get().load) loadingPage();
+  if (c.extensionSettings.mcliko?.enabled) {
+    const f = faces.get();
+    if (f.load || f.home || f.chat) loadingPage(f.load);
+  }
 } catch (e) {
   console.warn("[McLiko] 加载页", e);
 }
 c.eventSource.on(c.eventTypes.APP_READY, () => {
-  boot();
+  boot().catch((e) => {
+    console.error("[McLiko]", e);
+    loaded();
+  });
 });

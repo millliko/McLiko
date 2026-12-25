@@ -152,6 +152,7 @@ export async function exportCard(avatar, format) {
   setTimeout(() => URL.revokeObjectURL(u), 6e4);
 }
 async function keepPlace(fn) {
+  if (generating()) throw new Oops("正在生成，等它写完再来。");
   const c = ctx(), g = c.groupId, a = !g && c.characters[c.characterId]?.avatar, file = c.getCurrentChatId();
   let renamed = null;
   const seen = (o, n) => {

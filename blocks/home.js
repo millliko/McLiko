@@ -1,7 +1,7 @@
 import { discover } from "./discover.js";
 import { quiet, here } from "../core/regex.js";
 import { mine } from "./my.js";
-import { ctx, settings, save, stModule, who, inChat, toast, generating } from "../core/st.js";
+import { ctx, settings, save, stModule, who, inChat, toast, writing, reach } from "../core/st.js";
 import { esc, icon, LOGO, FLOWER, plain } from "../core/ui.js";
 import { Page, openNative } from "../core/page.js";
 import { wheel, LABELS, JP } from "../core/wheel.js";
@@ -359,7 +359,7 @@ export async function start(scope, app) {
   }
   async function make() {
     const p = page;
-    making ??= (own = new Scope(), contacts({ p, scope: own, home: () => p.$(".home"), safe: () => p.$(".sa").offsetHeight, enter, native, names, change, world: () => app.api("world") }));
+    making ??= (own = new Scope(), contacts({ p, scope: own, home: () => p.$(".home"), safe: () => p.$(".sa").offsetHeight, enter, stuck, native, names, change, world: () => app.api("world") }));
     try {
       const x = await making;
       if (page !== p) return false;
@@ -456,10 +456,7 @@ export async function start(scope, app) {
   const isOpen = (key, file) => who() === key && c().getCurrentChatId() === file;
   async function change(fn) {
     if (opening) return;
-    if (generating()) {
-      toast("正在生成，等它写完再来。", "warning");
-      return;
-    }
+    if (writing()) return;
     opening = true;
     try {
       return await fn();
@@ -543,10 +540,12 @@ export async function start(scope, app) {
     if (dirty && document.querySelector("#chat .welcomePanel")) stModule("/scripts/welcome-screen.js").then((m) => m.openWelcomeScreen?.({ force: true })).catch(console.error);
   });
   let opening = false;
+  const stuck = (key, file, fresh2) => (fresh2 || who() !== key || !!file && c().getCurrentChatId() !== file) && writing();
   async function enter(key, file, fresh2) {
-    if (opening) return;
+    if (opening || stuck(key, file, fresh2)) return;
     opening = true;
     try {
+      if ((fresh2 || who() !== key || file && c().getCurrentChatId() !== file) && (!await reach() || stuck(key, file, fresh2))) return;
       const x = c();
       if (key.startsWith("char:")) {
         const avatar = key.slice(5), id = x.characters.findIndex((q) => q.avatar === avatar);

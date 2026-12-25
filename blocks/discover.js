@@ -1,4 +1,4 @@
-import { settings, toast, generating } from "../core/st.js";
+import { settings, toast, writing } from "../core/st.js";
 import { esc } from "../core/ui.js";
 import { slideIn, openBar } from "../core/page.js";
 import { openStage, closeStage } from "../core/stage.js";
@@ -108,10 +108,7 @@ export function discover({ scope, app, native, page }) {
   const WAY = [to("preset", "preset"), to("api", "api"), to("world", "world"), openRegex, () => app.api("api")?.openFormat ? app.api("api").openFormat() : native("format", again)];
   async function leave() {
     if (!stale) return true;
-    if (generating()) {
-      toast("正在生成，等它结束再离开。", "warning");
-      return false;
-    }
+    if (writing("正在生成，等它结束再离开。")) return false;
     stale = false;
     toast("正在刷新酒馆。");
     await ext.reload();
@@ -227,7 +224,7 @@ export function discover({ scope, app, native, page }) {
       },
       async "d-del"(t) {
         const e = find(t.dataset.id);
-        if (e && await page().ask("删除扩展", `会删掉「${e.name}」，删完酒馆会刷新。`, "删除")) await ext.remove(e.id);
+        if (e && !writing() && await page().ask("删除扩展", `会删掉「${e.name}」，删完酒馆会刷新。`, "删除") && !writing()) await ext.remove(e.id);
       },
       "d-native"() {
         document.getElementById("extensions_details")?.click();

@@ -68,7 +68,7 @@ html.lf-light #${TAG}-btn{color:#2a3b40}
 html body #form_sheld #send_form #nonQRFormItems #send_textarea{padding-right:36px !important}
 html.${TAG}-swap body *{transition:color .45s ease,background-color .45s ease,border-color .45s ease !important}
 
-/* 欢迎页 */
+
 .welcomePanel.${TAG}-on{background:transparent !important;border:0 !important;box-shadow:none !important;
   -webkit-backdrop-filter:none !important;backdrop-filter:none !important;padding:0 !important;margin:0 !important}
 .welcomePanel.${TAG}-on > :not(.${TAG}-lock){display:none !important}
@@ -118,7 +118,7 @@ html.lf-light .${TAG}-lock{--i:rgba(38,56,64,.88);--s:rgba(38,56,64,.62);--f:rgb
 .${TAG}-lock .grp .gh b{font-size:11.5px;font-weight:500}
 .${TAG}-lock .grp .gh span{font-size:10px;padding:2px 8px;border-radius:9px;background:var(--wg);cursor:pointer}
 .${TAG}-lock .grp > .sw{transition:box-shadow .5s ease}
-/* 叠层：和顶栏通知卡同一种做法，窄窄露出一点（画在外层上，卡片自己会裁掉超出的部分） */
+
 .${TAG}-lock{--stk1:rgba(255,255,255,.12);--stk1l:rgba(255,255,255,.22);--stk2:rgba(255,255,255,.07);--stk2l:rgba(255,255,255,.15)}
 html.lf-light .${TAG}-lock{--stk1:rgba(255,255,255,.34);--stk1l:rgba(70,100,114,.14);--stk2:rgba(255,255,255,.22);--stk2l:rgba(70,100,114,.09)}
 .${TAG}-lock .grp.two:not(.open) > .sw{box-shadow:0 10.5px 0 -7px var(--stk1),0 10.5px 0 -6.5px var(--stk1l)}
@@ -126,7 +126,7 @@ html.lf-light .${TAG}-lock{--stk1:rgba(255,255,255,.34);--stk1l:rgba(70,100,114,
 .${TAG}-lock .grp{transition:margin-bottom .5s ease}
 .${TAG}-lock .grp.two:not(.open){margin-bottom:4px}
 .${TAG}-lock .grp.many:not(.open){margin-bottom:8px}
-/* 叠着时显示寄存文案，展开后换成聊天原文 */
+
 .${TAG}-lock .top .t2 .real{display:none}
 .${TAG}-lock .grp.open .top .t2 .copy{display:none}
 .${TAG}-lock .grp.open .top .t2 .real{display:inline}

@@ -109,23 +109,41 @@ export class Page {
     });
   }
   sheet(title, html, acts = {}, onHide) {
-    this.hideSheet(true);
+    const swap = !!this.layer;
+    this.hideSheet(true, true);
     const el = h(`<div class="layer"><div class="shade" data-a="_hide"></div><div class="sheet" role="dialog" aria-label="${esc(title)}"><div class="sh"><b>${esc(title)}</b><button data-a="_hide" aria-label="关闭">${icon("close")}</button></div><div class="sb"></div></div></div>`);
     el.querySelector(".sb").innerHTML = html;
     el.addEventListener("click", (e) => e.stopPropagation());
+    if (swap) el.querySelector(".shade").style.animation = "none";
     this.actions({ ...acts, _hide: () => this.hideSheet() }, el);
     this.layer = el;
     this.onHide = onHide;
     this.app.append(el);
     return el;
   }
-  hideSheet(silent) {
+  hideSheet(silent, now) {
     if (!this.layer) return;
     const f = this.onHide;
-    this.layer.remove();
+    if (now || still()) this.layer.remove();
+    else this.#leave(this.layer);
     this.layer = null;
     this.onHide = null;
     if (!silent) f?.();
+  }
+  #leave(el) {
+    const at = [...el.querySelectorAll("*")].filter((x) => x.scrollTop).map((x) => [x, x.scrollTop]), box = document.createElement("div"), app = this.app.cloneNode(false);
+    for (const x of [el.querySelector(".shade"), el.querySelector(".sheet")]) if (x) x.style.animation = "none";
+    box.inert = true;
+    box.style.cssText = "position:absolute;inset:0;z-index:20;pointer-events:none";
+    app.removeAttribute("role");
+    app.style.background = "none";
+    app.style.animation = "none";
+    app.append(el);
+    box.attachShadow({ mode: "open" }).append(...[...this.root.querySelectorAll(":scope>style")].map((x) => x.cloneNode(true)), app);
+    this.root.append(box);
+    for (const [x, y] of at) x.scrollTop = y;
+    box.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: "ease", fill: "forwards" });
+    setTimeout(() => box.remove(), 240);
   }
   ask(title, text, yes = "确认", no = "取消") {
     return new Promise((res) => {
@@ -161,6 +179,12 @@ export class Page {
       if (!this.slide) for (const e of this.app.children) e.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: "both" });
       host.animate([this.slide ? REST : FULL, this.seed], { ...EASE, ...this.slide ? SLIDE : {} });
       setTimeout(() => host.remove(), this.slide ? 490 : 740);
+    } else if (this.clear && host.style.display !== "none" && !still()) {
+      host.inert = true;
+      host.style.pointerEvents = "none";
+      host.dataset.page = "bye";
+      host.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: "ease", fill: "forwards" });
+      setTimeout(() => host.remove(), 240);
     } else host.remove();
     paper();
     if (!open.size) window.removeEventListener("resize", fit);
@@ -168,7 +192,7 @@ export class Page {
   }
 }
 export function closeAll() {
-  document.querySelector(".mcl-host[data-page=back]")?.remove();
+  document.querySelectorAll(".mcl-host[data-page=back],.mcl-host[data-page=bye]").forEach((x) => x.remove());
   for (const p of [...open]) p.close();
 }
 export async function sheetOnly(id, title, html, acts = {}, onHide, css2 = []) {

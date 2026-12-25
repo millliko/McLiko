@@ -1221,7 +1221,7 @@ html[data-sb-glass=on][data-sb-gt=light][data-sb-mode] body #dialogue_del_mes_ca
 html[data-sb-glass=on][data-sb-gt=light][data-sb-mode] .mes_text q{color:#d6d6d6 !important}
 `;
     const CSS = `
-/* Rain: keep status inside the toolbar, tint the already blurred wallpaper only once. */
+
 html[data-sb-mode] body :is(#top-bar,#top-settings-holder){width:100%!important;margin-inline:0!important;box-sizing:border-box!important}
 html[data-sb-mode]:not(:has(.drawer-icon.openIcon)) body #top-bar{z-index:40!important}
 html[data-sb-mode]:not(:has(.drawer-icon.openIcon)) body #top-settings-holder{z-index:41!important}

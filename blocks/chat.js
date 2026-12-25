@@ -1,4 +1,4 @@
-import { ctx, settings, save, who, whoName, inChat, generating, stModule, toast } from "../core/st.js";
+import { ctx, settings, save, who, whoName, inChat, writing, stModule, toast } from "../core/st.js";
 import { h, esc, kanji, plain, FLOWER } from "../core/ui.js";
 import { sheetOnly, tall, openNative } from "../core/page.js";
 import { v, I, bloom, petal, PETAL, SHAPES, place, mist } from "../core/decor.js";
@@ -29,6 +29,7 @@ export async function start(scope, app) {
     for (const k in SHAPES) document.documentElement.style.removeProperty(k);
   });
   const sig = () => settings().signatures[who()] || "";
+  const generating = () => body.dataset.generating === "true";
   let busy = generating(), failed = false;
   const fog = mist(scope, () => [char() ? "characters/" + encodeURIComponent(char().avatar) : "", userAvatar() ? "User Avatars/" + encodeURIComponent(userAvatar()) : ""]);
   const skin = () => {
@@ -148,6 +149,7 @@ export async function start(scope, app) {
   scope.add(() => mine?.close?.());
   const go = {
     back() {
+      if (writing("正在生成，等它写完再退出。")) return;
       const home = app.api("home");
       if (home) home.open();
       else document.getElementById("option_close_chat")?.click();
@@ -224,11 +226,11 @@ export async function start(scope, app) {
   });
   const track = T(".k"), knob = T(".k b"), label = T(".k b span");
   let drag = null, frame = 0;
-  const shown = () => chatEl.querySelectorAll(":scope>.mes");
+  const shown = () => chatEl.querySelectorAll(":scope>.mes"), rows = chatEl.getElementsByClassName("mes");
   const firstId = () => Number(chatEl.querySelector(":scope>.mes")?.getAttribute("mesid") ?? 0);
   const atEnd = () => chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight < 40;
   function here() {
-    const a = shown(), y = chatEl.getBoundingClientRect().top + 60;
+    const a = rows, y = chatEl.getBoundingClientRect().top + 60;
     let lo = 0, hi = a.length - 1;
     while (lo < hi) {
       const m = lo + hi + 1 >> 1;
@@ -240,7 +242,8 @@ export async function start(scope, app) {
   function setKnob(id, end) {
     const n = ctx().chat.length - 1, p = end || n < 1 ? 1 : Math.min(1, id / n);
     put(label, end ? "最新" : `第${id}話`);
-    knob.style.left = `calc(${(p * 100).toFixed(2)}% - ${(p * knob.offsetWidth).toFixed(1)}px)`;
+    knob.style.left = (p * 100).toFixed(2) + "%";
+    knob.style.translate = (p * -100).toFixed(2) + "% 0";
     track.setAttribute("aria-valuemax", Math.max(0, n));
     track.setAttribute("aria-valuenow", end ? n : id);
     track.setAttribute("aria-valuetext", label.textContent);
@@ -404,7 +407,7 @@ export async function start(scope, app) {
       e = document.createElement("div");
       e.dataset.p = k;
       e.className = "mcliko-m " + cls;
-      e._h = null;
+      e.innerHTML = e._h = html;
       add(e);
     }
     if (e._h !== html) {
@@ -420,6 +423,10 @@ export async function start(scope, app) {
       else mes.style.removeProperty(k);
     }
   }
+  const near = new IntersectionObserver((list) => {
+    for (const e of list) e.target.classList.toggle("mcliko-far", !e.isIntersecting);
+  }, { root: chatEl, rootMargin: "1600px 0px" });
+  scope.add(() => near.disconnect());
   function dress(mes) {
     const id = Number(mes.getAttribute("mesid")), c = ctx(), m = c.chat[id], block = mes.querySelector(":scope>.mes_block");
     if (!m || !block || !Number.isInteger(id)) return;
@@ -456,12 +463,17 @@ export async function start(scope, app) {
       const tk = live ? "" : num(m.extra?.token_count), tm = live ? "" : took(m);
       part(mes, "end", "mcliko-en", `${tk ? `<div class="sl l">${tk}<small>TOKENS</small></div>` : ""}<div class="fw">${turn ? `<button class="mcliko-tn" data-m="prev" aria-label="上一版"${cur < 2 ? " disabled" : ""}>${v(10, 1.8, I.left)}</button>` : ""}${bloom(19, Math.min(5, cur))}${turn ? `<button class="mcliko-tn" data-m="next" aria-label="下一版">${v(10, 1.8, I.right)}</button>` : ""}</div><p>${cur < 100 ? kanji(cur) : cur}輪目の花</p><small>${cur} OF ${n} BLOOMS</small>${tm ? `<div class="sl r">${tm}<small>TO BLOOM</small></div>` : ""}`, after);
     }
+    if (!mes.classList.contains("mcliko-on")) {
+      if (id < c.chat.length - 15) mes.classList.add("mcliko-far");
+      near.observe(mes);
+    }
     mes.classList.add("mcliko-on");
     mes.classList.toggle("mcliko-user", user);
   }
   function undress(mes) {
+    near.unobserve(mes);
     mes.querySelectorAll(".mcliko-m").forEach((x) => x.remove());
-    mes.classList.remove("mcliko-on", "mcliko-user", "mcliko-plain", "mcliko-think", "mcliko-more", "mcliko-ease");
+    mes.classList.remove("mcliko-on", "mcliko-far", "mcliko-user", "mcliko-plain", "mcliko-think", "mcliko-more", "mcliko-ease");
     for (const k of ["--mcliko-pic", "--mcliko-ps", "--mcliko-pp"]) mes.style.removeProperty(k);
     if (!mes.getAttribute("style")) mes.removeAttribute("style");
   }
@@ -543,6 +555,45 @@ export async function start(scope, app) {
         break;
     }
   });
+  function keepPlus() {
+    const left = document.getElementById("leftSendForm"), id = "extensionsMenuButton", first = document.getElementById(id);
+    if (!left || !first) return;
+    let own = null;
+    const note2 = (why) => {
+      const e = document.getElementById(id), t = `${why}｜${e?.getAttribute("style") || ""}｜${e?.className || ""}｜${e?.parentElement?.id || ""}｜${document.getElementById("extensionsMenu")?.childElementCount ?? "无"}`, log = settings().plus;
+      if (log.at(-1)?.t === t) return;
+      log.push({ at: (new Date()).toISOString().slice(0, 16), t });
+      log.splice(0, log.length - 10);
+      save();
+    };
+    const look = () => {
+      let e = document.getElementById(id);
+      if (!e) {
+        note2("不在页面上");
+        left.append(first);
+        e = first;
+      }
+      if (e.style.display === "none") note2("被藏起来");
+      if (!e.classList.contains("mcliko-btn")) {
+        note2("样子被换");
+        e.classList.add("mcliko-btn");
+      }
+      if (!e.querySelector(".mcliko-ico")) {
+        note2("图标没了");
+        e.append(h(`<span class="mcliko-ico">${v(15, 1.6, I.plus)}</span>`));
+      }
+      if (e !== own) {
+        own = e;
+        scope.add(() => {
+          e.querySelector(".mcliko-ico")?.remove();
+          e.classList.remove("mcliko-btn");
+        });
+        scope.observe(e, { attributes: true, attributeFilter: ["style", "class"], childList: true }, look);
+      }
+    };
+    scope.observe(left, { childList: true }, look);
+    look();
+  }
   const line = scope.el(h(`<div id="mcliko-line"><b><i>${petal(4.4, true)}</i><i>${bloom(8)}</i></b><span class="no"></span><small></small><span id="mcliko-scripts"></span><button id="mcliko-preset" hidden>预设<small></small></button></div>`));
   form.insertBefore(line, document.getElementById("nonQRFormItems"));
   const putIcon = (sel, svg) => {
@@ -556,6 +607,7 @@ export async function start(scope, app) {
   const send = `<svg width="22" height="22" viewBox="2 1 20 20" aria-hidden="true">${FLOWER.map((d) => `<path d="${d}"/>`).join("")}</svg>`;
   putIcon("#options_button", v(15, 1.6, I.opt));
   putIcon("#extensionsMenuButton", v(15, 1.6, I.plus));
+  keepPlus();
   putIcon("#send_but", send);
   putIcon("#mes_stop", send);
   const note = scope.el(h(`<div id="mcliko-note" class="interactable" role="button" tabindex="0" aria-label="快速回复">${v(15, 1.6, I.note)}</div>`));
@@ -733,12 +785,27 @@ export async function start(scope, app) {
   document.documentElement.classList.add("mcliko-root");
   body.classList.toggle("mcliko-busy", busy);
   was = userAvatar() + "|" + ctx().name1;
+  const stay = () => {
+    if (!inChat()) return () => {
+    };
+    const end = atEnd(), y = chatEl.getBoundingClientRect().top, m = end ? null : [...rows].find((x) => x.getBoundingClientRect().bottom > y), at = m ? m.getBoundingClientRect().top - y : 0;
+    return () => {
+      if (end) chatEl.scrollTop = chatEl.scrollHeight;
+      else if (m?.isConnected) chatEl.scrollTop += m.getBoundingClientRect().top - chatEl.getBoundingClientRect().top - Math.max(at, -m.offsetHeight + 40);
+    };
+  };
+  const settle = stay();
   mini();
   page();
   skin();
   all();
   recount();
   pull();
+  settle();
+  scope.add(() => {
+    const put2 = stay();
+    queueMicrotask(put2);
+  });
   return { refresh: () => {
     drawTop();
     all();

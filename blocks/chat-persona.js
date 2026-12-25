@@ -1,4 +1,4 @@
-import { ctx, stModule, toast, inChat } from "../core/st.js";
+import { ctx, stModule, toast, inChat, writing } from "../core/st.js";
 import { esc } from "../core/ui.js";
 import { openNative } from "../core/page.js";
 import { v, I, PETAL } from "../core/decor.js";
@@ -153,6 +153,7 @@ export async function openPersona({ changed, relore, gone }) {
       name.focus();
       return;
     }
+    if (ed.draft && writing()) return;
     ed.busy = true;
     try {
       const d = ed.draft;
@@ -183,6 +184,7 @@ export async function openPersona({ changed, relore, gone }) {
       grid(false);
       return;
     }
+    if (writing("正在生成，等它写完再换。")) return;
     const my = ++turn, wide = C.contains("zg");
     for (const e of p.$$("[data-i]")) e.classList.toggle("zy", e.dataset.i === id);
     C.add("zo");
