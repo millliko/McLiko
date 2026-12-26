@@ -1,0 +1,371 @@
+// mcliko-script keepalive 1.2
+export default function (mcl) {
+const {window,eventOn,eventOnButton,getButtonEvent,tavern_events,getPreset,generateRaw,getWorldbookNames,getWorldbook,getCharWorldbookNames,getGlobalWorldbookNames} = mcl;
+(() => {
+  const report = (e) => { try { (window.parent.toastr || window.toastr).error(String(e && e.message || e), '保活出错', { timeOut: 15000 }); } catch (x) {} console.error('[KeepAlive]', e); };
+  function mount(){try {
+(() => {
+  'use strict';
+  const KEY = 'stKeepAlive_v2';
+  const CFG = { beatMs: 1000, pingMs: 25000, frozenGapMs: 8000, staleBeatMs: 15000 };
+  let host = window;
+  try { if (window.parent && window.parent !== window && window.parent.document && window.parent.document.body) host = window.parent; } catch (e) {}
+  const doc = host.document;
+  if (host.__stKeepAlive && host.__stKeepAlive.destroy) { try { host.__stKeepAlive.destroy(); } catch (e) {} }
+  const load = () => { try { return JSON.parse(host.localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } };
+  const save = (o) => { try { host.localStorage.setItem(KEY, JSON.stringify(Object.assign(load(), o))); } catch (e) {} };
+  const saved = load();
+  const S = {
+    mix: saved.mix !== false, enabled: saved.enabled !== false, mode: saved.mode === 'stealth' ? 'stealth' : 'strong', el: null, elUrl: '',
+    ctx: null, osc: null, worker: null, lockHeld: false, lockRelease: null,
+    pingTimer: null, backupTimer: null,
+    lastBeat: 0, lastTick: Date.now(), recoveries: 0, lastEvent: '已启动',
+    startedAt: Date.now(), cleanups: [], dead: false,
+  };
+  const on = (t, type, fn, o) => { t.addEventListener(type, fn, o); S.cleanups.push(() => t.removeEventListener(type, fn, o)); };
+  const fmt = (ms) => { const s = Math.round(ms / 1000); if (s < 60) return s + '秒'; const m = Math.floor(s / 60); return m < 60 ? m + '分 ' + (s % 60) + '秒' : Math.floor(m / 60) + '小时 ' + (m % 60) + '分'; };
+  const prevAlive = saved.lastAlive || 0;
+  if (S.enabled && prevAlive && Date.now() - prevAlive > 20000) {
+    S.recoveries++;
+    S.lastEvent = '页面重载 · 间隔 ' + fmt(Date.now() - prevAlive);
+  }
+  function makeWav() {
+    const rate = 8000, n = rate, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    w(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) v.setInt16(44 + i * 2, Math.random() < .5 ? -2 : 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: 'audio/wav' }));
+  }
+  let lastStore=0, retry=0, blocked=false;
+  function playIfPaused(player,gesture=false){
+    if(S.dead||!S.enabled||S.mode!=='strong'||!player||S.el!==player||!player.paused||(blocked&&!gesture))return;
+    try{player.play()?.catch(e=>{if(S.el===player&&player.paused&&e?.name==='NotAllowedError')blocked=true;});}catch{}
+  }
+  function ensureEl(){
+    if(!S.el){
+      const player=doc.createElement('audio');let broke=false;
+      player.loop=true;player.setAttribute('playsinline','');player.setAttribute('x-webkit-airplay','deny');player.disableRemotePlayback=true;
+      player.style.cssText='position:fixed;width:0;height:0;opacity:0;pointer-events:none';
+      S.elUrl=makeWav();player.src=S.elUrl;
+      for(const event of ['pause','ended','suspend','stalled'])player.addEventListener(event,()=>{
+        if(S.el!==player||S.dead||!S.enabled||!player.paused)return;
+        broke=true;if(retry)return;
+        retry=setTimeout(()=>{retry=0;if(!(host.__mclMusic&&host.__mclMusic()))playIfPaused(player)},300);
+      });
+      player.addEventListener('playing',()=>{if(player!==S.el)return;blocked=false;if(broke){broke=false;if(!(host.__mclMusic&&host.__mclMusic())){S.recoveries++;S.lastEvent='音频已恢复';}}});
+      doc.documentElement.appendChild(player);S.el=player;
+    }
+    playIfPaused(S.el);
+  }
+  function killEl() {
+    clearTimeout(retry);retry=0;blocked=false;
+    if (!S.el) return;
+    const a = S.el; S.el = null;
+    try { a.pause(); a.removeAttribute('src'); a.load(); a.remove(); } catch (e) {}
+    try { URL.revokeObjectURL(S.elUrl); } catch (e) {}
+  }
+  function setType(t) { try { const as = host.navigator.audioSession; if (as && as.type !== t) as.type = t; } catch (e) {} }
+  function killCtx() {
+    try { S.osc && S.osc.stop(); } catch (e) {}
+    try { S.ctx && S.ctx.close(); } catch (e) {}
+    S.ctx = null; S.osc = null;
+  }
+  function ensureAudio() {
+    if (host.__mclMusic && host.__mclMusic()) { setType('playback'); try { S.el && !S.el.paused && S.el.pause(); S.ctx && S.ctx.state === 'running' && S.ctx.suspend(); } catch (e) {} return; }
+    setType(S.mix ? 'ambient' : 'playback');
+    if (S.mode === 'strong') { if (S.ctx) killCtx(); ensureEl(); }
+    else { killEl(); ensureCtx(); }
+  }
+  function ensureCtx() {
+    const AC = host.AudioContext || host.webkitAudioContext;
+    if (!AC) return;
+    if (S.ctx && S.ctx.state === 'closed') { S.ctx = null; S.osc = null; }
+    if (!S.ctx) {
+      try {
+        S.ctx = new AC({ latencyHint: 'playback' });
+        S.osc = S.ctx.createOscillator();
+        const g = S.ctx.createGain();
+        S.osc.frequency.value = 20;
+        g.gain.value = 0.0003;
+        S.osc.connect(g).connect(S.ctx.destination);
+        S.osc.start();
+        S.ctx.onstatechange = () => { if (!S.dead && S.enabled && S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {}); };
+      } catch (e) { S.ctx = null; return; }
+    }
+    if (S.ctx.state !== 'running') S.ctx.resume().catch(() => {});
+  }
+  function ensureWorker(force) {
+    const stale = S.worker && (Date.now() - S.lastBeat > CFG.staleBeatMs);
+    if (S.worker && !force && !stale) return;
+    try { S.worker && S.worker.terminate(); } catch (e) {}
+    try {
+      const url = URL.createObjectURL(new Blob([`setInterval(()=>postMessage(1),${CFG.beatMs});`], { type: 'text/javascript' }));
+      S.worker = new Worker(url);
+      URL.revokeObjectURL(url);
+      S.lastBeat = Date.now();
+      const active=S.worker;
+      active.onmessage=()=>{if(S.worker!==active||S.dead||!S.enabled)return;const now=Date.now();if(now-S.lastBeat<450)return;S.lastBeat=now;tick();};
+      active.onerror=()=>{if(S.worker===active){active.terminate();S.worker=null;}};
+    } catch (e) { S.worker = null; }
+  }
+  let lockTicket=null,lockNext=0;
+  function ensureLock(){
+    if(lockTicket||!host.navigator.locks||Date.now()<lockNext)return;
+    const ticket={};lockTicket=ticket;
+    const done=()=>{if(ticket!==lockTicket)return;lockTicket=null;S.lockHeld=false;S.lockRelease=null;lockNext=Date.now()+3000;};
+    try{host.navigator.locks.request('st-keepalive-lock',{ifAvailable:true},lock=>{
+      if(!lock||S.dead||!S.enabled||ticket!==lockTicket)return;
+      S.lockHeld=true;return new Promise(resolve=>{S.lockRelease=resolve});
+    }).then(done,done);}catch{done();}
+  }
+  function ping() {
+    if (S.dead || !S.enabled) return;
+    host.fetch(host.location.origin + '/robots.txt?ka=' + Date.now(), { method: 'HEAD', cache: 'no-store' }).catch(() => {});
+  }
+  function ensureAll() { ensureAudio(); ensureWorker(false); ensureLock(); }
+  function tick() {
+    if (S.dead || !S.enabled) return;
+    const now = Date.now();
+    const gap = now - S.lastTick;
+    S.lastTick = now;
+    if (gap > CFG.frozenGapMs) {
+      S.lastEvent = (doc.hidden ? '后台恢复 · 间隔 ' : '页面卡顿 · 间隔 ') + fmt(gap);
+      ensureWorker(false);
+      if (S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {});
+    }
+    ensureAll();
+    if(now-lastStore>=10000){lastStore=now;save({ lastAlive: now });}
+  }
+  function startEngine() {
+    S.enabled = true; S.lastEvent='保活已启动';save({ enabled: true });
+    S.lastTick = Date.now();
+    ensureAll();
+    clearInterval(S.pingTimer); S.pingTimer = setInterval(ping, CFG.pingMs);
+    clearInterval(S.backupTimer); S.backupTimer = setInterval(tick, 3000);
+    render();
+  }
+  function stopEngine(keep) {
+    S.enabled = false; if (!keep) save({ enabled: false, lastAlive: 0 });
+    resetRun();
+    clearInterval(S.pingTimer); clearInterval(S.backupTimer);
+    try { S.worker && S.worker.terminate(); } catch (e) {} S.worker = null;
+    killCtx(); killEl();
+    try { S.lockRelease && S.lockRelease(); } catch (e) {} S.lockHeld = false;lockTicket=null;lockNext=0;S.lockRelease=null;
+    setType('auto'); S.lastEvent = '已停止';
+    render();
+  }
+  function restartEngine() {
+    stopEngine(true);startEngine();S.lastEvent='重新启动';render();
+  }
+  const wake = (why) => () => {
+    if (S.dead || !S.enabled) return;
+    S.lastEvent = why;
+    S.lastTick=Date.now();ensureAll();
+    render();
+  };
+  ['pointerdown', 'touchend', 'click'].forEach(t => on(doc, t, () => { if (!S.enabled) return; if (S.ctx && S.ctx.state !== 'running') S.ctx.resume().catch(() => {}); playIfPaused(S.el,true); }, { capture: true, passive: true }));
+  on(doc, 'visibilitychange', wake('切换页面'));
+  on(doc, 'freeze', () => { S.lastEvent = '被浏览器冻结'; });
+  on(doc, 'resume', wake('已解冻'));
+  on(host, 'pageshow', wake('页面恢复'));
+  on(host, 'focus', wake('重新聚焦'));
+  on(host, 'online', wake('网络恢复'));
+  const ID = 'stka-reply-';
+  const css = `
+*{box-sizing:border-box;margin:0}
+.ka{--k:#38393f;--d:#54555e;--k2:#74757d;--k3:#8f9098;--f:#f4f4f6;position:absolute;inset:0;color:var(--k);font:400 12px/1.5 -apple-system,"PingFang SC","Hiragino Sans","Noto Sans CJK SC",sans-serif;font-variant-numeric:tabular-nums;text-align:left;text-indent:0;text-shadow:none;text-transform:none;letter-spacing:normal;word-spacing:0;white-space:normal;direction:ltr;-webkit-text-size-adjust:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+b{font-weight:500}i{font-style:normal}[role]{cursor:pointer;touch-action:manipulation;outline:none}[role]:focus-visible{outline:1.5px solid #777;outline-offset:2px}
+.ve{position:absolute;left:0;right:0;top:0;height:var(--v);background:#38393f;opacity:0;visibility:hidden;transition:opacity .6s ease,visibility .6s}.op .ve{opacity:.22;visibility:visible;pointer-events:auto}
+.pn{position:absolute;left:8px;right:8px;max-width:480px;margin:0 auto;border-radius:26px;background:var(--f);overflow:hidden;visibility:hidden;clip-path:var(--from);transition:clip-path .75s cubic-bezier(.3,.75,.2,1),visibility .75s}.op .pn{visibility:visible;pointer-events:auto;clip-path:inset(0 0 0 0 round 26px)}
+.in{max-height:var(--h);padding:0 8px 8px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;opacity:0;transition:opacity .25s ease}.in::-webkit-scrollbar{display:none}.op .in{opacity:1;transition:opacity .5s ease .28s}
+.hd{display:flex;align-items:center;height:56px;padding:0 10px 0 12px}.hd b{font-size:14px;letter-spacing:.8px;white-space:nowrap}.st{margin-left:9px;padding:0 8px;border-radius:7px;background:var(--d);color:#fff;font-size:10px;line-height:19px;white-space:nowrap;transition:background-color .5s,color .5s}.off .st{background:#e2e2e7;color:var(--k2)}
+.w{padding:6px 15px;border-radius:20px;background:#fff;margin-bottom:8px}.w:last-child{margin:0}.hr{padding:16px 15px 15px}.bg{font-size:27px;line-height:32px;font-weight:500;letter-spacing:-.3px;white-space:nowrap;transition:color .5s}.bg small{font-size:12px;font-weight:400;letter-spacing:0;margin:0 6px 0 3px;color:var(--k2)}.off .bg{color:#b5b6bd}[hidden]{display:none!important}
+.s{font-size:10.5px;color:var(--k3)}.two{display:flex;gap:26px;margin-top:11px}
+.r{display:flex;align-items:center;min-height:40px}.r em{margin-left:auto;font-style:normal;font-size:11px;color:var(--k3)}.r em+.sw{margin-left:10px}.v{margin-left:auto;padding-left:14px;color:var(--k2);font-size:11px;text-align:right}
+.sw{position:relative;margin-left:auto;width:32px;height:19px;border-radius:10px;background:#dcdce1;flex:none;transition:background-color .45s}.sw:before{content:"";position:absolute;inset:-12px}.sw:after{content:"";position:absolute;left:2px;top:2px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform .45s ease}.sw[aria-checked=true]{background:var(--d)}.sw[aria-checked=true]:after{transform:translateX(13px)}
+.sg{position:relative;display:flex;margin-left:auto;padding:3px;border-radius:12px;background:var(--f)}.sg i{position:absolute;left:3px;top:3px;width:54px;height:26px;border-radius:9px;background:#fff;transition:transform .5s cubic-bezier(.3,.8,.25,1)}.sg.b i{transform:translateX(54px)}.sg span{position:relative;width:54px;text-align:center;line-height:26px;font-size:11px;color:var(--k3);transition:color .45s}.sg span:before,.bt:before{content:"";position:absolute;inset:-8px 0}.sg [aria-pressed=true]{color:var(--k);font-weight:500}
+.bt{position:relative;margin-left:auto;min-width:66px;padding:0 11px;border-radius:10px;background:var(--f);font-size:11px;line-height:28px;text-align:center;color:var(--d)}
+.mo{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .6s ease,visibility .6s}.o .mo{grid-template-rows:1fr;visibility:visible}.mo>div{overflow:hidden;min-height:0}.mo .r{min-height:31px}.mo .r:last-child{padding-bottom:6px;min-height:40px}.ch{margin-left:auto;width:8px;height:8px;margin-right:4px;border-right:1.6px solid var(--k3);border-bottom:1.6px solid var(--k3);transform:rotate(45deg);transition:transform .5s}.o .ch{transform:rotate(225deg)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
+  const hostEl = doc.createElement('div'); hostEl.id = ID + 'host';
+  ['position:fixed','left:0','top:calc(var(--mcliko-up,0px)*-1)','width:100vw','height:100vh','overflow:visible','z-index:2147483647','display:block','visibility:visible','opacity:1','transform:none','pointer-events:none','margin:0','padding:0','border:0','background:none','contain:none','filter:none'].forEach(d => { const i = d.indexOf(':'); hostEl.style.setProperty(d.slice(0, i), d.slice(i + 1), 'important'); });
+  const root = hostEl.attachShadow({ mode: 'open' });
+  const T = 'tabindex="0"', B = `role="button" ${T}`, sw = (id, name) => `<div class="sw" role="switch" ${T} aria-label="${name}" data-i="${id}"></div>`;
+  root.innerHTML = `<style>${css}</style><div class="ka" lang="zh-CN"><div class="ve"></div><div class="pn" role="dialog" aria-label="KEEP ALIVE"><div class="in">
+<div class="hd"><b>KEEP ALIVE</b><span class="st" role="status" data-i="sub"></span>${sw('sw', '保活')}</div>
+<div class="w hr"><div class="bg"><span data-i="h"></span><small data-i="hu">小时</small><span data-i="m"></span><small>分</small><span data-i="s"></span><small>秒</small></div><div class="two"><div><div class="s">页面启动</div><span data-i="boot"></span></div><div><div class="s">自动恢复</div><span data-i="r"></span></div></div></div>
+<div class="w"><div class="r">模式<div class="sg" data-i="sg"><i></i><span ${B} data-i="m1">强力</span><span ${B} data-i="m2">隐身</span></div></div><div class="r">与其他音乐同时播放<em data-i="xt"></em>${sw('x', '与其他音乐同时播放')}</div></div>
+<div class="w"><div class="r"><b>回复完成提醒</b><span class="bt" ${B} data-i="test">测试提醒</span></div><div class="r">声音<em data-i="tt"></em>${sw('tone', '声音')}</div><div class="r">手机通知<em data-i="nt"></em>${sw('notify', '手机通知')}</div></div>
+<div class="w" data-i="more"><div class="r" ${B} data-i="mb" aria-expanded="false">运行状态<div class="ch"></div></div><div class="mo"><div><div class="r"><span class="s">音频</span><span class="v" data-i="a"></span></div><div class="r"><span class="s">后台心跳</span><span class="v" data-i="w"></span></div><div class="r"><span class="s">页面锁</span><span class="v" data-i="l"></span></div><div class="r"><span class="s">最近事件</span><span class="v" data-i="e"></span></div><div class="r"><span class="s">from-millliko</span><span class="bt" ${B} data-i="re">重新启动</span></div></div></div></div>
+</div></div></div>`;
+  doc.documentElement.appendChild(hostEl);
+  const box = root.querySelector('.ka'), pn = root.querySelector('.pn'), I = {};
+  for (const e of root.querySelectorAll('[data-i]')) I[e.dataset.i] = e;
+  const put = (id, t) => { if (I[id].textContent !== t) I[id].textContent = t; };
+  const set = (id, v) => I[id].setAttribute('aria-checked', !!v), two = n => String(n).padStart(2, '0');
+  const N = host.Notification, opts = { tone: saved.tone !== false, notify: !!saved.notify };
+  let shown = false, anchor = null, beat = 0, toneBad = false, noticeBad = false, connected = true, testAt = 0, testTimer = 0, audio = null, nativeNotice = null;
+  put('boot', new Date(host.performance.timeOrigin || Date.now()).toLocaleTimeString('zh-CN', { hour12: false }));
+  const AUDIO_TXT = { running: '运行中', paused: '已暂停', suspended: '已挂起', interrupted: '被打断', closed: '已关闭', off: '未开启' };
+  function render() {
+    if (S.dead || !shown) return;
+    const now = Date.now(), song = !!(host.__mclMusic && host.__mclMusic());
+    const a = S.mode === 'strong' ? (S.el ? (S.el.paused ? 'paused' : 'running') : 'off') : (S.ctx ? S.ctx.state : 'off');
+    const beatOk = !!S.worker && now - S.lastBeat < CFG.staleBeatMs, touch = S.enabled && !song && (blocked || S.mode === 'stealth' && a === 'suspended');
+    box.classList.toggle('off', !S.enabled); set('sw', S.enabled);
+    put('sub', !S.enabled ? '已关闭' : touch ? '请点一下屏幕' : (song || a === 'running') && beatOk ? (run ? '生成中' : '运行中') : '正在恢复');
+    const t = S.enabled ? Math.max(0, Math.floor((now - S.startedAt) / 1000)) : 0, h = Math.floor(t / 3600);
+    I.h.hidden = I.hu.hidden = !h; put('h', String(h)); put('m', h ? two(Math.floor(t / 60) % 60) : String(Math.floor(t / 60))); put('s', two(t % 60));
+    put('r', S.recoveries + ' 次');
+    I.sg.classList.toggle('b', S.mode === 'stealth'); I.m1.setAttribute('aria-pressed', S.mode === 'strong'); I.m2.setAttribute('aria-pressed', S.mode === 'stealth');
+    const can = !!host.navigator.audioSession; I.x.hidden = !can; put('xt', can ? '' : '不支持'); set('x', S.mix);
+    set('tone', opts.tone); put('tt', !connected ? '没有连上酒馆' : opts.tone && toneBad ? '没有响' : '');
+    I.notify.hidden = !N; set('notify', opts.notify && N?.permission === 'granted'); put('nt', !N ? '不支持' : N.permission === 'denied' ? '未允许' : opts.notify && noticeBad ? '发不出去' : '');
+    put('test', testAt ? Math.max(1, Math.ceil((testAt - now) / 1000)) + ' 秒' : '测试提醒');
+    put('a', song ? '正在放歌' : AUDIO_TXT[a] || a); put('w', S.enabled && S.worker ? (now - S.lastBeat < 1500 ? '1 秒前' : Math.round((now - S.lastBeat) / 1000) + ' 秒前') : '未开启');
+    put('l', !host.navigator.locks ? '不支持' : S.lockHeld ? '持有中' : '未持有'); put('e', S.lastEvent);
+  }
+  function walk() { clearTimeout(beat); if (!shown || S.dead) return; render(); const at = testAt || S.startedAt, d = Date.now() - at; beat = setTimeout(walk, 1000 - ((d % 1000) + 1000) % 1000 + 12); }
+  function place() {
+    const H = host.innerHeight, up = hostEl.getBoundingClientRect().top, form = doc.getElementById('send_form'), near = anchor?.isConnected && anchor.getBoundingClientRect().width ? anchor : null;
+    const f = near && form?.contains(near) ? form.getBoundingClientRect().top : 0, low = f > 160 ? f - 4 : H - 8 - safe('bottom');
+    hostEl.style.setProperty('height', H + 'px', 'important'); hostEl.style.setProperty('width', host.innerWidth + 'px', 'important');
+    box.style.setProperty('--v', (f > 160 ? f : H) - up + 'px'); box.style.setProperty('--h', Math.max(180, low - safe('top') - 24) + 'px');
+    pn.style.bottom = H - low + up + 'px';
+    const p = pn.getBoundingClientRect(), n = near?.getBoundingClientRect(), c = n ? n.left + n.width / 2 : host.innerWidth / 2, half = n ? Math.max(20, n.width / 2) : 40;
+    box.style.setProperty('--from', `inset(${Math.max(0, p.height - 26)}px ${Math.max(0, p.right - c - half)}px 0 ${Math.max(0, c - half - p.left)}px round 12px)`);
+  }
+  function safe(k) { const d = doc.createElement('div'); d.style.cssText = `position:fixed;visibility:hidden;height:env(safe-area-inset-${k},0px)`; root.appendChild(d); const v = d.offsetHeight; d.remove(); return v; }
+  const open = () => {
+    if (S.dead) return; const from = mcl.from || null; if (shown) { const same = !from || from === anchor; close(); if (same) return; }
+    anchor = from; shown = true; root.querySelector('.in').scrollTop = 0; I.more.classList.remove('o'); I.mb.setAttribute('aria-expanded', false); walk(); place(); void pn.offsetWidth; box.classList.add('op'); anchor?.classList.add('on');
+  };
+  const close = () => { if (!shown) return; if (box.classList.contains('op')) place(); shown = false; clearTimeout(beat); box.classList.remove('op'); anchor?.classList.remove('on'); };
+  on(doc, 'pointerdown', e => { if (shown && e.target !== hostEl && !(anchor && anchor.contains(e.target))) close(); }, true);
+  on(host, 'resize', () => { if (shown) place(); });
+  const setMode = (m) => {
+    if (S.mode === m) return;
+    S.mode = m; save({ mode: m }); S.lastEvent = '切换为' + (m === 'strong' ? '强力' : '隐身');
+    if (S.enabled) { killCtx(); killEl(); ensureAudio(); playIfPaused(S.el, true); }
+    render();
+  };
+  const ACT = {
+    sw() { S.enabled ? stopEngine() : (S.startedAt = Date.now(), startEngine()); walk(); },
+    m1() { setMode('strong'); }, m2() { setMode('stealth'); },
+    x() { S.mix = !S.mix; save({ mix: S.mix }); S.lastEvent = S.mix ? '打开同时播放' : '关掉同时播放'; if (S.enabled) { killCtx(); killEl(); ensureAudio(); playIfPaused(S.el, true); } render(); },
+    re() { if (S.enabled) restartEngine(); else ACT.sw(); },
+    mb() { const v = I.more.classList.toggle('o'); I.mb.setAttribute('aria-expanded', v); },
+    tone() { opts.tone = !opts.tone; toneBad = false; save({ tone: opts.tone }); unlock(); render(); },
+    async notify() {
+      if (opts.notify && N.permission === 'granted') opts.notify = false;
+      else { try { if (N.permission === 'default') await N.requestPermission(); } catch (e) {} opts.notify = N.permission === 'granted'; }
+      noticeBad = false; save({ notify: opts.notify }); render();
+    },
+    test() {
+      if (testAt) { clearTimeout(testTimer); testAt = 0; walk(); return; }
+      unlock(); testAt = Date.now() + 8000; testTimer = setTimeout(() => { testAt = 0; remind(true); walk(); }, 8000); walk();
+    },
+  };
+  root.addEventListener('click', e => { if (e.target.classList.contains('ve')) return close(); const t = e.target.closest('[data-i][role]'), f = t && ACT[t.dataset.i]; if (f) f(); });
+  root.addEventListener('keydown', e => { if (e.key === 'Escape') close(); else if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-i][role]')) { e.preventDefault(); e.target.click(); } });
+  function soundContext(){
+    if(S.ctx&&S.ctx.state==='running')return S.ctx;
+    const AC=host.AudioContext||host.webkitAudioContext;
+    if(!audio||audio.state==='closed')audio=new AC();
+    return audio;
+  }
+  function unlock(){
+    if(!opts.tone||S.dead)return;
+    try{const ctx=soundContext();if(ctx.state!=='running')ctx.resume().catch(()=>{});}catch{}
+  }
+  ['touchend','click','keydown'].forEach(k=>on(doc,k,unlock,true));
+  async function ring(){
+    try{
+      const ctx=soundContext();const at=Date.now();
+      if(ctx.state!=='running'){toneBad=true;await ctx.resume();}
+      if(S.dead||!opts.tone||Date.now()-at>3000||ctx.state!=='running')return;
+      toneBad=false;
+      for(const [freq,delay] of [[784,0],[1046.5,.155]]){
+        const o=ctx.createOscillator(),g=ctx.createGain(),start=ctx.currentTime+.025+delay;
+        o.type='sine';o.frequency.value=freq;g.gain.setValueAtTime(.0001,start);
+        g.gain.exponentialRampToValueAtTime(.17,start+.018);g.gain.exponentialRampToValueAtTime(.0001,start+.58);
+        o.connect(g).connect(ctx.destination);o.start(start);o.stop(start+.6);
+      }
+    }catch{toneBad=true;}
+    render();
+  }
+  async function systemNotice(text){
+    if(!opts.notify||N?.permission!=='granted'||S.dead)return;
+    const data={body:text,tag:'stka-reply-reply'};noticeBad=false;
+    try{
+      const reg=await host.navigator.serviceWorker?.getRegistration();
+      if(S.dead||!opts.notify)return;
+      if(reg?.active&&reg.showNotification){await reg.showNotification('酒馆',data);return;}
+    }catch{}
+    try{nativeNotice?.close();nativeNotice=new N('酒馆',data);nativeNotice.onclick=()=>{host.focus();nativeNotice?.close()};}
+    catch{noticeBad=true;render();}
+  }
+  function remind(test=false){
+    if(S.dead||(!test&&!S.enabled))return;
+    const text=test?'测试提醒 · 酒馆':'回复已生成';
+    if(opts.tone)void ring();
+    if(test||doc.hidden||!doc.hasFocus())void systemNotice(text);
+    S.lastEvent=text;
+  }
+  let run=null, bindTimer=0, tries=0, bound=false;
+  function preview(c){
+    const id=c.chat.length-1,m=c.chat[id];
+    return {id,text:m?.mes||'',swipe:m?.swipe_id,user:!!m?.is_user,system:!!m?.is_system,chat:c.chatId};
+  }
+  function begin(type,options,dry){
+    if(!S.enabled||S.dead||dry===true||options?.dryRun||['quiet','impersonate','dry_run'].includes(type))return;
+    run={before:preview(host.SillyTavern.getContext()),received:false};
+  }
+  function received(id){if(run){run.received=true;run.id=Number(id);}}
+  function resetRun(){run=null;}
+  function finish(){
+    const job=run;run=null;
+    if(!job||S.dead||!S.enabled)return;
+    const before=job.before,now=preview(host.SillyTavern.getContext());
+    if(now.chat!==before.chat||now.id<0||now.user||now.system||typeof now.text!=='string'||!now.text.trim()||now.text.trim()==='...')return;
+    if(now.id===before.id&&now.text===before.text&&now.swipe===before.swipe)return;
+    if(!job.received||Number.isFinite(job.id)&&job.id!==now.id)return;
+    remind();
+  }
+  function bindAlerts(){
+    if(S.dead||bound)return;
+    const c=host.SillyTavern?.getContext?.(),events=c?.eventTypes||c?.event_types, bus=c?.eventSource;
+    if(!bus?.on||!events?.GENERATION_STARTED||!events?.GENERATION_ENDED||!events?.MESSAGE_RECEIVED){
+      if(++tries<45)bindTimer=setTimeout(bindAlerts,1000);
+      else{connected=false;render();}return;
+    }
+    for(const [key,fn] of [['GENERATION_STARTED',begin],['MESSAGE_RECEIVED',received],['GENERATION_STOPPED',resetRun],['CHAT_CHANGED',resetRun],['GENERATION_ENDED',finish]]){
+      const type=events[key];if(!type)continue;
+      bus.on(type,fn);S.cleanups.push(()=>{if(bus.off)bus.off(type,fn);else bus.removeListener(type,fn);});
+    }
+    bound=true;connected=true;
+  }
+  S.cleanups.push(()=>{resetRun();clearTimeout(bindTimer);clearTimeout(testTimer);clearTimeout(beat);anchor?.classList.remove('on');audio?.close().catch(()=>{});nativeNotice?.close();});
+  bindAlerts();
+  try { if (typeof eventOn === 'function' && typeof getButtonEvent === 'function') eventOn(getButtonEvent('KeepAlive'), open); } catch (e) {}
+  S.destroy = function () {
+    S.dead = true;
+    stopEngine(true);
+    S.cleanups.forEach(f => { try { f(); } catch (e) {} });
+    try { hostEl.remove(); } catch (e) {}
+    delete host.__stKeepAlive;
+  };
+  S.open = open;
+  S.mcl = true; S.sync = () => { if (S.enabled && !S.dead) ensureAudio(); }; S.status = () => S.enabled ? '运行中' : '已关闭';
+  host.__stKeepAlive = S;
+  on(window,'pagehide',e=>{if(!e.persisted && host.__stKeepAlive===S)S.destroy();});
+  if (S.enabled) startEngine(); else render();
+})();
+  } catch (e) { report(e); }}
+  const startTimer=0; mount();
+  window.addEventListener('pagehide',e=>{if(!e.persisted)clearTimeout(startTimer);},{once:true});
+})();
+}
