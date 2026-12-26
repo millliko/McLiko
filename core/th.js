@@ -96,7 +96,9 @@ export function kit(scope) {
     sites: msgs.sites,
     ask: msgs.ask,
     getGlobalWorldbookNames: async () => [...(await wi()).selected_world_info || []],
-    open() {
+    from: null,
+    open(el) {
+      this.from = el || null;
       for (const f of taps) f();
       return taps.size > 0;
     },

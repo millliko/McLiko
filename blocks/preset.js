@@ -3,6 +3,9 @@ import { esc } from "../core/ui.js";
 import { Page, openNative } from "../core/page.js";
 import * as d from "../core/presets.js";
 import { v, find } from "./world-kit.js";
+import { B } from "./side.js";
+import { keys } from "./chat-panel.js";
+import * as row from "./preset-row.js";
 import * as edit from "./preset-edit.js";
 import * as looks from "./preset-looks.js";
 import * as stitch from "./preset-stitch.js";
@@ -82,6 +85,8 @@ export async function start(scope) {
     if (e?.data?.prompts && e.presetName) return d.setBase(e.presetName, e.data, d.versionIn(e.presetName)).catch((x) => console.warn("[McLiko] 原文件没有留成", x));
   });
   async function open(pick) {
+    const only = pick?.edit || "";
+    if (only) page?.close();
     if (page) {
       page.show(true);
       V?.changed();
@@ -98,13 +103,15 @@ export async function start(scope) {
       V = null;
       d.flush();
       x?.left();
+      pick?.onClose?.();
     } });
     if (scope.closed) {
       p.close();
       return;
     }
     p.app.lang = "zh-CN";
-    p.app.innerHTML = `<div class="zw"><div class="a1"><button data-a="back" aria-label="返回">${v("back", 16)}</button><div class="ts"><div class="bb"></div></div><button data-a="pick" aria-label="选别的预设">${v("plus", 14)}</button><button data-a="menu" aria-label="更多">${v("dots", 15)}</button></div><div class="l1"></div><div class="bd"></div><div class="tb"></div><div class="ov"></div></div>`;
+    p.app.innerHTML = `<div class="zw"><div class="a1"><button data-a="back" aria-label="返回">${v("back", 16)}</button><div class="ts"><div class="bb"></div></div><button data-a="pick" aria-label="选别的预设">${v("plus", 14)}</button><button data-a="menu" aria-label="更多">${v("dots", 15)}</button></div><div class="l1"></div><div class="bd"></div><div class="yz" hidden></div><div class="tb"></div><div class="ov"></div></div>`;
+    keys(p);
     const $ = (s) => p.$(s), zw = $(".zw"), ts = $(".ts"), bb = $(".bb"), bd = $(".bd"), ov = $(".ov"), tb = $(".tb");
     const acts = {}, views = [], per = new Map();
     let choosing = false, chosen = "", enter2, seen = "", shown = "", undo = null, busy = false, chatStale = false, tick = 0;
@@ -118,7 +125,7 @@ export async function start(scope) {
       alive: () => page === p,
       st() {
         const n = d.current();
-        if (!per.has(n)) per.set(n, { open: null, q: "", warn: "" });
+        if (!per.has(n)) per.set(n, { open: null, q: "", warn: "", see: new Set() });
         return per.get(n);
       },
       fail: () => {
@@ -143,11 +150,14 @@ export async function start(scope) {
           seen = d.pulse();
         }
       },
-      say(msg, back2) {
+      say(msg, back2, ms) {
         undo = back2 || null;
         clearTimeout(tick);
         tb.innerHTML = msg ? `<div class="to"><span>${esc(msg)}</span>${undo ? '<button data-a="undo">撤销</button>' : ""}</div>` : "";
-        if (msg) tick = setTimeout(() => S.say(""), undo ? 2e4 : 4e3);
+        if (msg) tick = setTimeout(() => S.say(""), ms || (undo ? 2e4 : 4e3));
+      },
+      mine() {
+        seen = d.pulse();
       },
       stale() {
         chatStale = true;
@@ -166,9 +176,13 @@ export async function start(scope) {
           if (await back2?.() === false) return;
           o.end();
         }, end() {
-          el.remove();
           p.back = was;
           o.gone?.();
+          if (S.only) {
+            S.only();
+            return;
+          }
+          el.remove();
         } };
         p.actions({ xback: o.back, ...a }, el);
         p.back = o.back;
@@ -197,15 +211,18 @@ export async function start(scope) {
         tabs();
         S.draw(shown !== now ? 1 : 0);
       },
-      cats: () => ["条目", ...looks.hasRegex() ? ["正则", "款式"] : [], ...looks.hasScripts() ? ["脚本"] : []],
+      cats: () => ["条目", ...looks.hasRegex() ? ["正则"] : [], ...looks.hasScripts() ? ["脚本"] : []],
       draw(dir) {
         if (!S.alive() || choosing) return;
         const y = dir || shown !== d.current() ? 0 : bd.scrollTop;
         shown = d.current();
+        if (S.dragging?.()) return;
         sub();
-        const r = views[["条目", "正则", "款式", "脚本"].indexOf(S.cats()[S.cat])]();
+        const r = views[["条目", "正则", "脚本"].indexOf(S.cats()[S.cat])]();
         bd.innerHTML = typeof r === "string" ? r : r.html;
         r.after?.();
+        row.shape(bd);
+        S.bar();
         bd.scrollTop = y;
         if (dir) slide(dir);
       },
@@ -236,15 +253,37 @@ export async function start(scope) {
     function sub() {
       const l = $(".l1"), C = S.cats();
       if (S.cat >= C.length) S.cat = 0;
-      if (!l.firstChild) l.innerHTML = '<div class="l2"><div class="lb"></div></div><span class="xs" aria-live="polite"></span><span class="xr"></span>';
-      const g = l.querySelector(".l2");
-      g.querySelectorAll(".l3").forEach((e) => e.remove());
-      g.insertAdjacentHTML("beforeend", C.map((t, i) => `<button class="l3${i === S.cat ? " on" : ""}" data-a="cat" data-i="${i}" aria-pressed="${i === S.cat}">${t}</button>`).join(""));
+      if (!l.firstChild) l.innerHTML = '<div class="yh"></div><span class="xs" aria-live="polite"></span><span class="xr"></span>';
+      l.classList.add("yh1");
+      l.querySelector(".yh").innerHTML = C.map((t, i) => `<span ${B} class="${i === S.cat ? "on" : ""}" data-a="cat" data-i="${i}" aria-pressed="${i === S.cat}">${t}</span>`).join("");
       l.hidden = false;
-      put(g.querySelector(".lb"), g.querySelectorAll(".l3")[S.cat]);
       l.querySelector(".xr").innerHTML = C[S.cat] === "正则" ? looks.master() : "";
       showState();
     }
+    let mode = null;
+    S.mode = (k) => {
+      const m = mode && mode.cat === S.cat && mode.name === d.current() ? mode : mode = null;
+      return k ? m?.kind === k ? m : null : m;
+    };
+    S.setMode = (kind) => {
+      mode = kind ? { kind, cat: S.cat, name: d.current(), ids: new Set() } : null;
+      S.say("");
+      S.draw();
+    };
+    S.bar = () => {
+      const m = S.mode("pick"), z = $(".yz"), a = S.cats()[S.cat] === "正则" ? looks.many : [["yon", "启用"], ["yoff", "停用"], ["yout", "移出"], ["ydel", "删除"]];
+      z.hidden = !m;
+      if (m) z.innerHTML = a.map(([k, t]) => `<span class="yt" ${B} data-a="${k}" data-many="1"${m.ids.size ? "" : ' aria-disabled="true"'}>${t}</span>`).join("");
+    };
+    S.top = (left, all) => {
+      const m = S.mode();
+      return `<div class="ys"><div class="yc0">${m ? m.kind === "pick" ? `已选 ${m.ids.size} 条` : "排序" : left}</div>${m ? `${m.kind === "pick" ? `<span ${B} data-a="yall">${all.length && all.every((x) => m.ids.has(x)) ? "全不选" : "全选"}</span>` : ""}<span ${B} data-a="ydone">完成</span>` : `<span ${B} data-a="ypick">选择</span><span ${B} data-a="ysort">排序</span>`}</div>`;
+    };
+    S.after = async (job2) => {
+      await new Promise((r) => setTimeout(r, calm() ? 0 : 560));
+      while (busy) await new Promise((r) => setTimeout(r, 60));
+      return S.work(job2);
+    };
     async function use(name) {
       if (name === d.current()) return;
       const ok = await S.work(async () => {
@@ -260,8 +299,10 @@ export async function start(scope) {
       flt = 0;
       query = "";
       S.drop();
+      mode = null;
       S.say("");
       $(".l1").hidden = true;
+      S.bar();
       tabs();
       bd.innerHTML = `<div class="xf">${find("搜索预设的名字")}</div><div class="l1"><div class="l2 sm">${["全部", "文字", "变量"].map((t, i) => `<button class="l3${i ? "" : " on wh"}" data-a="flt" data-i="${i}">${t}</button>`).join("")}</div></div><div class="xl"></div>`;
       bd.scrollTop = 0;
@@ -326,53 +367,170 @@ export async function start(scope) {
     };
     const key = (s, i) => s.g + "#" + i;
     const opened = (secs) => S.st().open ??= new Set(secs.slice(0, 2).map(key));
-    const line = (x, t) => `<div class="r1${x.on ? "" : " of"}${S.fresh?.has(x.id) ? " nw1" : ""}"><button class="rn" data-a="edit" data-id="${esc(x.id)}"><b>${esc(title(x.p))}</b>${t ? `<em class="mk">${esc(t)}</em>` : ""}</button>${d.canToggle(x.p) ? sw(x.on, "sw", `data-id="${esc(x.id)}"`, title(x.p)) : ""}</div>${S.st().warn === x.id ? '<div class="w1"><p>关了它，之前选过的可能清不掉，会混进这次回复里</p><button data-a="off">还是关</button><button class="dk" data-a="keep">留着</button></div>' : ""}`;
+    const num = (n) => n.toLocaleString("en-US"), extra = (x, t) => (t ? `<small class="mk">${esc(t)}</small>` : "") + `<small class="yj">${d.tokens(x) ? num(d.tokens(x)) : ""}</small>`;
+    const body = (x) => `<div class="yx"><div class="yx1">${x.p.marker || !x.p.content ? d.sourceOf(x.id) ? `由酒馆自动填入，来自${esc(d.sourceOf(x.id))}` : x.p.marker ? "由酒馆自动填入" : "没有内容" : esc(x.p.content)}</div></div>`;
+    const one = (x, M) => row.line({ id: x.id, name: title(x.p), small: (S.fresh?.has(x.id) ? '<i class="yu"></i>' : "") + extra(x, M[x.id]), on: x.on, a: "sw", can: d.canToggle(x.p), see: true, open: S.st().see.has(x.id), body: body(x), acts: d.canDrop(x.p) ? [["edit", "编辑"], ["yout", "移出"], ["ydel", "删除"]] : [["edit", "编辑"]], mode: S.mode()?.kind, picked: S.mode("pick")?.ids.has(x.id) });
+    const hits = (s) => {
+      const q = S.st().q.trim().toLowerCase();
+      return q ? s.items.filter((x) => (title(x.p) + " " + (x.p.content || "")).toLowerCase().includes(q)) : s.items;
+    };
     function rows() {
-      const secs = view(), o = opened(secs), q = S.st().q.trim().toLowerCase(), M = d.marks();
+      const secs = view(), o = opened(secs), q = S.st().q.trim(), M = d.marks();
+      if (secs.length === 1 && !secs[0].name) return hits(secs[0]).length ? `<div class="yb ybf">${hits(secs[0]).map((x) => one(x, M)).join("")}</div>` : '<div class="no">没有找到</div>';
       return secs.map((s, i) => {
-        const items = q ? s.items.filter((x) => (title(x.p) + " " + (x.p.content || "")).toLowerCase().includes(q)) : s.items;
+        const items = hits(s), k = esc(key(s, i)), on = !!q || o.has(key(s, i));
         if (!items.length && (q || !s.name)) return "";
-        const bare = secs.length === 1 && !s.name, on = bare || !!q || o.has(key(s, i));
-        return `${bare ? "" : `<button class="xh" data-a="fold" data-k="${esc(key(s, i))}" aria-expanded="${on}"><b>${esc(s.name || "不在分组里")}</b><em>${s.items.filter((x) => x.on).length} / ${s.items.length}</em><span class="cv">${v("down", 10)}</span></button>`}${on ? items.map((x) => line(x, M[x.id])).join("") : ""}`;
+        return `<div class="yg${on ? " yop" : ""}${d.groupOn(s.g) ? "" : " yxx"}" data-k="${k}"><div class="yg1"><div class="yg2" ${B} data-a="fold" aria-expanded="${on}">${row.arrow(13)}<b>${esc(s.name || "不在分组里")}</b><small></small></div>${s.g && !S.mode() ? row.sz(d.groupOn(s.g), "gsw", "", s.name) : ""}</div><div class="yv yv0"><div>${on ? `<div class="yb">${items.map((x) => one(x, M)).join("")}</div>` : ""}</div></div></div>`;
       }).join("") || '<div class="no">没有找到</div>';
     }
+    function counts() {
+      const secs = view(), m = new Map(secs.map((s, i) => [key(s, i), s])), on = secs.filter((s) => d.groupOn(s.g)).flatMap((s) => s.items).filter((x) => x.on), text = on.filter((x) => !x.p.marker), c = bd.querySelector(".yc0");
+      for (const g of p.$$(".yg")) {
+        const s = m.get(g.dataset.k);
+        if (s) g.querySelector(".yg2 small").textContent = `${s.items.filter((x) => x.on).length} / ${s.items.length}`;
+      }
+      const sum = text.reduce((n, x) => n + d.tokens(x), 0);
+      if (c && !S.mode()) c.textContent = `已开 ${on.length} 条${sum && d.weighed(text) ? `　${num(sum)} token` : ""}`;
+    }
+    const tok = () => {
+      if (S.cat || choosing) return;
+      const m = new Map(d.live().list.map((x) => [x.id, x]));
+      for (const w of bd.querySelectorAll(".yw")) {
+        const x = m.get(w.dataset.id), e = w.querySelector(".yj");
+        if (x && e) e.textContent = d.tokens(x) ? num(d.tokens(x)) : "";
+      }
+      counts();
+    };
+    let weighing = false;
+    const weigh = async () => {
+      if (weighing) return;
+      weighing = true;
+      const n = d.current();
+      try {
+        await d.weigh(tok, () => S.alive() && d.current() === n);
+      } finally {
+        weighing = false;
+      }
+      if (S.alive() && d.current() !== n) weigh();
+    };
     views[0] = () => {
       const [t] = d.params();
-      return { html: `<div class="x3"><button data-a="add">新增条目</button><button data-a="stitch">缝合条目</button><button data-a="update">更新预设</button></div><div class="s1"><u>${v("search", 13)}</u><input type="search" placeholder="搜索条目" aria-label="搜索条目" value="${esc(S.st().q)}"><button data-a="params">温度 ${esc(t.v)}${v("down", 9)}</button></div><div class="rs">${rows()}</div>`, after() {
-        bd.querySelector(".s1 input").addEventListener("input", (e) => {
+      return { html: `${S.mode() ? "" : `<div class="x3"><button data-a="add">新增条目</button><button data-a="stitch">缝合条目</button><button data-a="update">更新预设</button></div><div class="s1"><u>${v("search", 13)}</u><input type="search" placeholder="搜索条目" aria-label="搜索条目" value="${esc(S.st().q)}"><button data-a="params">温度 ${esc(t.v)}${v("down", 9)}</button></div>`}${S.top("", view().flatMap(hits).map((x) => x.id))}<div class="rs">${rows()}</div>`, after() {
+        bd.querySelector(".s1 input")?.addEventListener("input", (e) => {
           S.st().q = e.target.value;
           refill();
         });
+        counts();
+        weigh();
       } };
     };
     const refill = () => {
       const y = bd.scrollTop, r = bd.querySelector(".rs");
       if (r) {
         r.innerHTML = rows();
+        row.shape(bd);
+        counts();
         bd.scrollTop = y;
       }
     };
-    const counts = () => {
-      const m = new Map(view().map((s, i) => [key(s, i), s]));
-      for (const b of p.$$(".xh")) {
-        const s = m.get(b.dataset.k);
-        if (s) b.querySelector("em").textContent = `${s.items.filter((x) => x.on).length} / ${s.items.length}`;
-      }
-    };
+    const W = (id) => bd.querySelector(`.yw[data-id="${CSS.escape(id)}"]`), find1 = (id) => d.live().list.find((x) => x.id === id);
     S.reveal = (id) => {
       S.cat = 0;
       const secs = view(), i = secs.findIndex((s) => s.items.some((x) => x.id === id));
       if (i >= 0) opened(secs).add(key(secs[i], i));
       S.st().q = "";
       S.draw();
-      p.$(`.rn[data-id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: "center" });
+      W(id)?.scrollIntoView({ block: "center" });
     };
     function flip(id, on) {
       d.toggle(id, on, S.fail);
       seen = d.pulse();
       S.st().warn = "";
-      refill();
+      const w = W(id);
+      if (!w) return;
+      row.askIn(w, "");
+      row.set(w, on);
+      row.shape(bd);
       counts();
+      tok();
+    }
+    async function leave(ids, kill) {
+      ids = ids.filter((id) => {
+        const x = find1(id);
+        return x && d.canDrop(x.p);
+      });
+      if (!ids.length) {
+        toast("酒馆自带的条目不能移出，也不能删。", "warning");
+        return;
+      }
+      const name = d.current(), marks = Object.fromEntries(ids.map((id) => [id, d.marks()[id]]));
+      if (mode) {
+        mode = null;
+        S.draw();
+      }
+      for (const id of ids) W(id)?.classList.add("go");
+      row.shape(bd);
+      const s = {}, gone = new Set(ids), ok = await S.after(async () => {
+        if (d.current() !== name) throw new d.Stop("预设已经换过了，没有写入。");
+        Object.assign(s, d.snap());
+        await d.layout(d.live().list.filter((x) => !gone.has(x.id)), kill ? "删除条目之前" : "移出条目之前", kill ? { drop: ids } : {});
+        s.after = d.mark();
+        if (kill) ids.forEach((id) => d.setMark(id, ""));
+      });
+      if (!S.alive()) return;
+      S.draw();
+      if (ok) S.say(`已${kill ? "删除" : "移出"}${ids.length > 1 ? ` ${ids.length} 条` : ""}`, async () => {
+        await d.rollback(s);
+        for (const id of ids) if (marks[id]) d.setMark(id, marks[id]);
+      }, 6e3);
+    }
+    const target = (t) => t.dataset.many ? [...S.mode("pick")?.ids || []] : [t.dataset.id];
+    S.target = target;
+    const sorter = row.dragger(bd, () => [...bd.querySelectorAll(".yg1,.yg.yop .yw,.ybf>.yw")], (w, prev) => S.sorted[S.cat]?.(w, prev));
+    S.dragging = sorter;
+    S.sorted = {
+      async 0(w, prev) {
+        const id = w.dataset.id, L = d.live().list, me = L.find((x) => x.id === id);
+        if (!me) return S.draw();
+        const rest = L.filter((x) => x !== me), secs = view();
+        let at = 0, g = me.g;
+        if (prev?.classList.contains("yw")) {
+          const y = rest.findIndex((x) => x.id === prev.dataset.id);
+          at = y + 1;
+          g = rest[y]?.g ?? g;
+        } else if (prev) {
+          const el = prev.closest(".yg"), s = secs.find((s2, i) => key(s2, i) === el.dataset.k), items = (s?.items || []).filter((x) => x.id !== id), nth = (x) => rest.findIndex((y) => y.id === x.id);
+          g = s?.g ?? g;
+          const shut = !el.classList.contains("yop");
+          at = items.length ? nth(shut ? items.at(-1) : items[0]) + (shut ? 1 : 0) : L.indexOf(me);
+        }
+        if (prev?.classList.contains("yw")) prev.after(w);
+        else if (prev) {
+          const b = prev.closest(".yg.yop")?.querySelector(".yb");
+          if (b) b.prepend(w);
+          else w.remove();
+        } else w.parentNode.prepend(w);
+        row.shape(bd);
+        rest.splice(at, 0, { ...me, g });
+        await S.after(() => d.layout(rest, "换顺序之前"));
+        if (S.alive()) S.draw();
+      }
+    };
+    const marked = () => {
+      const m = S.mode("pick"), c = bd.querySelector(".yc0");
+      if (c) c.textContent = `已选 ${m.ids.size} 条`;
+      S.bar();
+    };
+    function many(on) {
+      const ids = target({ dataset: { many: 1 } }), rx = S.cats()[S.cat] === "正则";
+      if (!ids.length) return;
+      if (rx) {
+        looks.flip(ids, on);
+        return;
+      }
+      d.flags({ entries: Object.fromEntries(ids.filter((id) => d.canToggle(find1(id)?.p || {})).map((id) => [id, on])) }, S.fail);
+      seen = d.pulse();
+      S.setMode(null);
     }
     Object.assign(acts, {
       back: () => p.back(),
@@ -428,18 +586,40 @@ export async function start(scope) {
         }, Math.max(0, 900 - (performance.now() - at)));
       },
       fold(t) {
-        const st = S.st();
-        if (st.q) return;
-        const o = opened(view()), k = t.dataset.k;
-        if (!o.delete(k)) o.add(k);
-        refill();
+        const st = S.st(), g = t.closest(".yg"), k = g.dataset.k;
+        if (st.q.trim()) return;
+        const o = opened(view()), on = !o.delete(k) && !!o.add(k), box = g.querySelector(".yv0>div");
+        if (on) {
+          const s = view().find((s2, i) => key(s2, i) === k);
+          box.innerHTML = `<div class="yb">${s.items.map((x) => one(x, d.marks())).join("")}</div>`;
+          row.shape(bd);
+          void box.offsetWidth;
+        }
+        g.classList.toggle("yop", on);
+        t.setAttribute("aria-expanded", on);
+        if (!on) setTimeout(() => {
+          if (!g.classList.contains("yop")) box.innerHTML = "";
+        }, 650);
+      },
+      async gsw(t) {
+        const g = t.closest(".yg"), s = view().find((s2, i) => key(s2, i) === g.dataset.k);
+        if (!s?.g) return S.draw();
+        if (busy) return;
+        const on = !d.groupOn(s.g), same = view().map((x, i) => x.g === s.g ? key(x, i) : "").filter(Boolean);
+        for (const e of p.$$(".yg")) if (same.includes(e.dataset.k)) {
+          e.classList.toggle("yxx", !on);
+          e.querySelector(".yg1 .sz").setAttribute("aria-checked", on);
+        }
+        if (!await S.work(() => d.groupSet(s.g, on, S.fail)) && S.alive()) S.draw();
+        counts();
       },
       sw(t) {
-        const id = t.dataset.id, on = t.getAttribute("aria-checked") !== "true", x = d.live().list.find((y) => y.id === id);
+        const id = t.dataset.id, x = find1(id), on = t.getAttribute("aria-checked") !== "true";
         if (!x) return S.draw();
         if (!on && d.clears(x.p)) {
-          S.st().warn = S.st().warn === id ? "" : id;
-          refill();
+          const w = W(id), again = S.st().warn === id;
+          S.st().warn = again ? "" : id;
+          row.askIn(w, again ? "" : "关了它，之前选过的可能清不掉，会混进这次回复里", ["off", "还是关"], ["keep", "留着"]);
           return;
         }
         flip(id, on);
@@ -447,9 +627,73 @@ export async function start(scope) {
       off() {
         flip(S.st().warn, false);
       },
-      keep() {
+      keep(t) {
         S.st().warn = "";
-        refill();
+        row.askIn(t.closest(".yw"), "");
+      },
+      ysee(t) {
+        const id = t.dataset.id, w = W(id);
+        row.slide(bd);
+        if (S.cats()[S.cat] === "正则") return looks.peek(w, id);
+        const o = S.st().see, on = !o.delete(id) && !!o.add(id), x = find1(id);
+        if (x) row.unfold(w, on, body(x));
+      },
+      ymore(t) {
+        row.slide(bd, t.closest(".yw"));
+      },
+      yck(t) {
+        const m = S.mode("pick"), id = t.dataset.id;
+        if (!m) return;
+        const on = !m.ids.delete(id) && !!m.ids.add(id);
+        t.setAttribute("aria-pressed", on);
+        t.querySelector(".yo").classList.toggle("on", on);
+        marked();
+      },
+      yall() {
+        const m = S.mode("pick"), all = [...bd.querySelectorAll(".yw")].map((w) => w.dataset.id), full = S.cat ? all : view().flatMap(hits).map((x) => x.id);
+        if (full.every((x) => m.ids.has(x))) m.ids.clear();
+        else full.forEach((x) => m.ids.add(x));
+        S.draw();
+      },
+      ydone() {
+        S.setMode(null);
+      },
+      ypick() {
+        S.setMode("pick");
+      },
+      ysort() {
+        S.st().q = "";
+        S.setMode("sort");
+      },
+      yout(t) {
+        return leave(target(t), false);
+      },
+      ydel(t) {
+        return S.cats()[S.cat] === "正则" ? looks.remove(target(t)) : leave(target(t), true);
+      },
+      yon() {
+        many(true);
+      },
+      yoff() {
+        many(false);
+      },
+      add() {
+        const L = d.spare();
+        if (!L.length) return acts.fresh();
+        p.sheet("新增条目", `<button class="p6 nw" data-a="n"><b>新建一条</b></button><div class="p5">移出去的</div><div class="p4">${L.map((x, i) => `<button class="p6" data-a="g" data-i="${i}"><b>${esc(title(x))}</b><em>加回来</em></button>`).join("")}</div>`, {
+          n() {
+            p.hideSheet();
+            acts.fresh();
+          },
+          async g(t) {
+            const x = L[+t.dataset.i], id = x.identifier;
+            p.hideSheet();
+            if (await S.work(() => d.layout([...d.live().list, { id, p: x, on: false, g: "" }], "加回条目之前"))) {
+              S.reveal(id);
+              S.say("已加回，放在最后，还没打开");
+            }
+          }
+        });
       },
       async undo() {
         const f = undo;
@@ -518,15 +762,27 @@ export async function start(scope) {
     update.use(S);
     p.back = () => {
       if (ov.innerHTML) S.drop();
+      else if (!choosing && S.mode()) S.setMode(null);
       else if (choosing) back(-1);
       else p.close();
     };
     p.actions(acts, zw);
+    if (only) {
+      zw.style.visibility = "hidden";
+      S.only = () => p.close();
+      tabs();
+      sub();
+      shown = d.current();
+      await d.regexReady();
+      acts.edit({ dataset: { id: only } });
+      if (!p.$(".xo")) p.close();
+      return;
+    }
     tabs();
     S.draw();
     if (pick === true) choose();
     beat = setInterval(() => {
-      if (!S.alive() || p.host.style.display === "none" || busy || choosing || p.layer || p.$(".xo")) return;
+      if (!S.alive() || p.host.style.display === "none" || busy || choosing || S.dragging() || S.mode() || p.layer || p.$(".xo")) return;
       if (d.pulse() !== seen) {
         const first = !seen;
         seen = d.pulse();

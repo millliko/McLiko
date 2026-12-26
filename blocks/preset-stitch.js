@@ -201,7 +201,7 @@ export function use(V) {
           li.querySelectorAll(".v2").forEach((b) => {
             const e = pool[+b.dataset.i];
             lk.sample(e.look.rx[e.see], [e.p.content]).then((h) => {
-              if (b.isConnected) lk.frame(b, h);
+              if (b.isConnected) lk.frame(b, h.html);
             });
           });
         };

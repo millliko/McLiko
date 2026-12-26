@@ -38,7 +38,7 @@ const finder = (x) => {
   return f;
 };
 export const pretty = (x) => (x.markdownOnly || !x.promptOnly) && /<[a-z][^>]*>/i.test(x.replaceString || "");
-export const kind = (x) => x.markdownOnly && !x.promptOnly ? "只改显示" : x.promptOnly && !x.markdownOnly ? "只改发给 AI 的" : "显示和发给 AI 的都改";
+export const side = (x) => x.markdownOnly && !x.promptOnly ? "显示" : x.promptOnly && !x.markdownOnly ? "发送" : "全部";
 const replies = () => (ctx().chat || []).filter((m) => m && !m.is_user && !m.is_system && m.mes).slice(-5).reverse().map((m) => String(m.mes));
 const cache = new Map();
 const size = (a) => a.reduce((n, t) => (n * 31 + String(t || "").length) % 2147483647, a.length);
@@ -84,11 +84,7 @@ export function move(name, ids, key) {
   for (const id of ids) m[id] = key;
   save();
 }
-export function keepUse(name, key, id) {
-  memo(name).use[key] = id;
-  save();
-}
-export const lastUse = (name, key) => settings().looks[name]?.use?.[key];
+export const mine = (name, id) => settings().looks[name]?.move?.[id] || "";
 export async function groups(name, entries, list, own = true) {
   const auto = await guess(name, entries.map((x) => x.p), list), M = own ? settings().looks[name]?.move || {} : {}, out = new Map(), by = new Map(entries.map((x) => [x.id, x]));
   for (const x of list) {
@@ -104,46 +100,101 @@ export async function groups(name, entries, list, own = true) {
   const pos = new Map(entries.map((x, i) => [x.id, i]));
   return [...out.values()].sort((a, b) => (a.entry ? pos.get(a.entry.id) : 1e6) - (b.entry ? pos.get(b.entry.id) : 1e6));
 }
+const scripted = (h) => /<script\b|\son[a-z]+\s*=|javascript:/i.test(h);
 export async function sample(x, content = []) {
-  const texts = [...replies(), ...content.filter(Boolean)], a = await run({ find: finder(x), texts, rep: String(x.replaceString || ""), trims: x.trimStrings || [] }, 1200);
-  if (!a?.length) return null;
-  let t = a[0].html;
-  try {
+  const rep = String(x.replaceString || ""), trims = x.trimStrings || [], find = finder(x), wild = scripted(rep);
+  const go = async (texts) => {
+    const a = texts.length ? await run({ find, texts, rep, trims }, 1200) : null;
+    return a?.length ? a[0].html : null;
+  };
+  let t = wild ? null : await go(replies());
+  const real = t !== null;
+  t ??= await go(content.filter(Boolean)) ?? rep.replace(/{{match}}/gi, "示例").replace(/\$(\d+)|\$<([^>]+)>/g, "示例");
+  if (!wild) try {
     t = ctx().substituteParams(t);
   } catch {
   }
-  return t.replace(/^\s*```[a-z]*\s*\n?|\n?```\s*$/gi, "");
+  return { html: t.replace(/^\s*```[a-z]*\s*\n?|\n?```\s*$/gi, ""), real };
+}
+export async function clash(x, others, content = []) {
+  if (!pretty(x) || !others.length) return null;
+  const texts = [...replies(), ...content.filter(Boolean)], end = performance.now() + 2500, a = texts.length ? await run({ find: finder(x), texts }, 800) : null;
+  if (!a?.length || a.length > 5 && a.length > texts.length / 2) return null;
+  const near = [...new Set(a.map((m) => m.i))], T = near.map((i) => texts[i]);
+  for (const y of others) {
+    if (performance.now() > end) return null;
+    const b = await run({ find: finder(y), texts: T }, 500);
+    if (b?.some((q) => a.some((m) => m.i === near[q.i] && m.at < q.at + q.len && q.at < m.at + m.len))) return y;
+  }
+  return null;
+}
+const LOOK = (html) => `html{overflow-x:hidden}body{margin:0;padding:1px;font:400 12px/1.8 -apple-system,"PingFang SC","Hiragino Sans","Noto Sans CJK SC",sans-serif;color:#4a4b52;overflow-wrap:anywhere;${/<[a-z]/i.test(html) ? "" : "white-space:pre-wrap"}}img{max-width:100%}details>.mcl-cut{max-height:72px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 25%,transparent);mask-image:linear-gradient(#000 25%,transparent)}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
+function fold(d) {
+  for (const e of d.querySelectorAll("details")) {
+    e.open = false;
+    if (e.parentElement.closest("details")) continue;
+    const b = d.createElement("div");
+    b.className = "mcl-cut";
+    for (const n of [...e.childNodes]) if (n.nodeName !== "SUMMARY") b.append(n);
+    e.append(b);
+  }
+}
+const attr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+const head = (csp) => `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="viewport" content="width=device-width,initial-scale=1">`;
+function cage(html) {
+  const inner = head("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'") + `<script>for(const k of['RTCPeerConnection','webkitRTCPeerConnection'])try{Object.defineProperty(window,k,{value:undefined})}catch{}<\/script><style>${LOOK(html)}</style>${html}<script>(${fold})(document);const say=()=>{const b=document.body,h=document.documentElement.scrollHeight;parent.postMessage({mcl:1,h:Math.min(h,b.getBoundingClientRect().height+8||h),ok:!!b.innerText.trim()||!!b.querySelector('img,svg,canvas')},'*')};new ResizeObserver(say).observe(document.body);document.addEventListener('toggle',say,true);setTimeout(say,60);setTimeout(say,600)<\/script>`;
+  return head("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; frame-src 'none'; child-src 'none'; form-action 'none'") + `<style>html,body{margin:0;height:100%;overflow:hidden}iframe{display:block;border:0;width:100%;height:100%}</style><iframe sandbox="allow-scripts" srcdoc="${attr(inner)}"></iframe><script>const f=document.querySelector('iframe');addEventListener('message',e=>{if(e.source===f.contentWindow&&e.data&&e.data.mcl===1)parent.postMessage({mcl:2,h:+e.data.h||0,ok:!!e.data.ok},'*')})<\/script>`;
 }
 const CSP = "default-src 'none'; img-src data: blob: https: http:; media-src 'none'; font-src data: https: http:; style-src 'unsafe-inline' https: http:";
 export function frame(box, html) {
   const say = (t) => {
     box.innerHTML = `<p class="vn">${t}</p>`;
   };
-  if (html === null) return say("看不出变化");
-  const script = /<script\b|\son[a-z]+\s*=/i.test(html), f = document.createElement("iframe");
-  f.setAttribute("sandbox", "allow-same-origin");
+  if (!html?.trim()) return say("看不出变化");
+  const wild = scripted(html), f = document.createElement("iframe");
+  f.setAttribute("sandbox", wild ? "allow-scripts" : "allow-same-origin");
   f.setAttribute("tabindex", "-1");
   f.title = "效果";
-  f.srcdoc = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${CSP}"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html{overflow-x:hidden}body{margin:0;padding:1px;font:400 11px/1.8 -apple-system,"PingFang SC","Hiragino Sans","Noto Sans CJK SC",sans-serif;color:#4a4b52;overflow-wrap:anywhere;${/<[a-z]/i.test(html) ? "" : "white-space:pre-wrap"}}img{max-width:100%}@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}</style>${html.replace(/<script\b[\s\S]*?(<\/script>|$)/gi, "")}`;
-  f.onload = () => {
-    const b = f.contentDocument?.body;
-    if (!b) return;
-    const bare = !b.innerText.trim() && !b.querySelector("img,svg,hr");
-    if (bare) return say(script ? "要在聊天里看" : "看不出变化");
-    const fit = () => {
-      if (f.isConnected) f.style.height = Math.min(460, Math.max(24, f.contentDocument.documentElement.scrollHeight)) + "px";
+  f.style.height = "40px";
+  const tall = (h) => {
+    f.style.height = Math.min(460, Math.max(24, Math.ceil(h))) + "px";
+  };
+  if (wild) {
+    let ok = false;
+    const hear = (e) => {
+      if (!f.isConnected) {
+        window.removeEventListener("message", hear);
+        return;
+      }
+      if (e.source !== f.contentWindow || e.data?.mcl !== 2) return;
+      if (e.data.ok) {
+        ok = true;
+        tall(+e.data.h || 0);
+      }
     };
-    f.style.height = "0";
+    window.addEventListener("message", hear);
+    setTimeout(() => {
+      if (!ok && f.isConnected) say("要在聊天里看");
+    }, 2500);
+    f.srcdoc = cage(html);
+    box.replaceChildren(f);
+    return;
+  }
+  f.srcdoc = `${head(CSP)}<style>${LOOK(html)}</style>${html}`;
+  f.onload = () => {
+    const doc = f.contentDocument, b = doc?.body;
+    if (!b) return;
+    if (!b.innerText.trim() && !b.querySelector("img,svg,hr")) return say("看不出变化");
+    fold(doc);
+    const fit = () => {
+      if (f.isConnected) tall(b.getBoundingClientRect().height + 2);
+    };
     fit();
     new ResizeObserver(fit).observe(b);
-    b.addEventListener("toggle", () => {
-      f.style.height = "0";
-      fit();
-    }, true);
+    b.addEventListener("toggle", fit, true);
     b.addEventListener("click", (e) => {
       if (e.target.closest("a")) e.preventDefault();
     });
-    if (script) box.insertAdjacentHTML("beforeend", '<p class="vn">有的效果要在聊天里看</p>');
   };
   box.replaceChildren(f);
 }

@@ -35,7 +35,7 @@ function orderOf(p, live2) {
 const GROUP = "baibaiToolkit";
 export function grouped() {
   const off = new Set(ctx().extensionSettings.disabledExtensions || []);
-  return (ext.extensionNames || []).some((n2) => /baibai-?tool/i.test(n2) && !off.has(n2));
+  return (ext.extensionNames || []).some((n2) => /baibai-?tool/i.test(n2) && !off.has(n2)) && ctx().extensionSettings.baiBaiToolkit?.presetGroupingEnabled !== false;
 }
 const groupData = (p) => {
   const g = p.extensions?.[GROUP]?.presetPromptGroups;
@@ -50,6 +50,19 @@ function flat(p, live2) {
     x.g = known.has(k) ? k : "";
   }
   return list;
+}
+export const groupOn = (id) => !id || groupData(oai())?.groups.find((g) => String(g.id) === id)?.enabled !== false;
+export async function groupSet(id, on, fail) {
+  if (groupOn(id) === on) return;
+  document.querySelector(`[data-preset-group-id="${CSS.escape(id)}"] .bai-bai-preset-group-enable-toggle`)?.click();
+  if (groupOn(id) === on) {
+    touch(fail);
+    return;
+  }
+  const name = current(), body = bodyNow(name), g = groupData(body)?.groups.find((x) => String(x.id) === id);
+  if (!g) return;
+  g.enabled = on;
+  await replace(name, body, on ? "打开整组之前" : "关闭整组之前", true);
 }
 export const groupName = (p, id) => groupData(p)?.groups.find((g) => String(g.id) === id)?.name || "未命名分组";
 export function sections(list, nameOf, on = grouped()) {
@@ -80,6 +93,7 @@ export const mark = () => JSON.stringify([current(), oai().prompts, orderOf(oai(
 export const pulse = () => {
   let s = current();
   for (const x of flat(oai(), true)) s += "|" + x.id + (x.on ? 1 : 0) + x.g + (x.p.name || "") + (x.p.content?.length || 0);
+  for (const g of groupData(oai())?.groups || []) s += "|" + g.id + (g.enabled !== false);
   return s + "#" + (oai().extensions?.regex_scripts || []).map((x) => x?.id + (x?.disabled ? 0 : 1)).join();
 };
 export async function parse(f) {
@@ -289,13 +303,54 @@ export const canToggle = (p) => {
     return true;
   }
 };
-export const tokens = (id) => {
+export const canDrop = (p) => {
+  try {
+    return api.promptManager?.isPromptDeletionAllowed?.(p) ?? !p.system_prompt;
+  } catch {
+    return !p.system_prompt;
+  }
+};
+export const spare = () => {
+  const has = new Set(live().list.map((x) => x.id));
+  return (oai().prompts || []).filter((x) => x && !has.has(x.identifier) && !x.marker);
+};
+let tk = {}, sums = new Map(), model = "";
+const counted = (id) => {
   try {
     return api.promptManager?.tokenHandler?.getCounts?.()[id] || 0;
   } catch {
     return 0;
   }
 };
+export const tokens = (x) => x.on && counted(x.id) || sums.get(x.p.content) || 0;
+export const weighed = (list) => list.every((x) => !x.p.content || tokens(x));
+export async function weigh(tell, alive) {
+  if (!tk.countTokensOpenAIAsync) tk = await stModule("/scripts/tokenizers.js").catch(() => ({}));
+  if (!tk.countTokensOpenAIAsync) return;
+  const now = tk.getTokenizerModel?.() || "";
+  if (now !== model) {
+    model = now;
+    sums = new Map();
+  }
+  const todo = [...new Set(live().list.map((x) => x.p.content).filter((t) => typeof t === "string" && t.trim() && !sums.has(t)))];
+  let bad = 0, at = performance.now();
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    while (todo.length && alive() && bad < 3) {
+      const t = todo.shift();
+      try {
+        const n2 = await tk.countTokensOpenAIAsync({ role: "system", content: t });
+        if (n2 > 0) sums.set(t, n2);
+      } catch {
+        bad++;
+      }
+      if (performance.now() - at > 400) {
+        at = performance.now();
+        if (alive()) tell();
+      }
+    }
+  }));
+  if (alive()) tell();
+}
 export const fresh = (p = {}) => ({ name: "", role: "system", content: "", injection_position: 0, injection_depth: 4, injection_order: 100, injection_trigger: [], forbid_overrides: false, ...clone(p), identifier: ctx().uuidv4(), system_prompt: false, marker: false });
 function assemble(body, list, groups) {
   const had = new Map((body.prompts || []).filter(Boolean).map((x) => [x.identifier, x]));
@@ -316,9 +371,10 @@ function assemble(body, list, groups) {
 export async function layout(list, why, { drop, regex } = {}) {
   const name = current(), body = bodyNow(name), g = groupData(body);
   if (regex?.length) (body.extensions ??= {}).regex_scripts = [...Array.isArray(body.extensions.regex_scripts) ? body.extensions.regex_scripts : [], ...clone(regex)];
-  if (drop) body.prompts = body.prompts.filter((x) => x?.identifier !== drop);
+  const gone = new Set([drop].flat().filter(Boolean));
+  if (gone.size) body.prompts = body.prompts.filter((x) => !gone.has(x?.identifier));
   assemble(body, list, g?.groups);
-  if (drop) for (const o of body.prompt_order) o.order = o.order?.filter((x) => x.identifier !== drop) || [];
+  if (gone.size) for (const o of body.prompt_order) o.order = o.order?.filter((x) => !gone.has(x.identifier)) || [];
   await replace(name, body, why, true);
 }
 export const snap = () => {
@@ -389,6 +445,14 @@ export function flags({ entries = {}, rx: R = {} }, fail) {
   }
   touch(fail);
   return was;
+}
+export async function setRegex(list, fail) {
+  const name = current();
+  await stash();
+  if (current() !== name) throw new Stop("正在使用的预设换过了，这次没有写入。");
+  const o = oai(), all = Array.isArray(o.extensions?.regex_scripts) ? o.extensions.regex_scripts : [], known = new Set(regexOf(o));
+  (o.extensions ??= {}).regex_scripts = [...list, ...all.filter((x) => !known.has(x))];
+  touch(fail);
 }
 export async function stash() {
   await flush();

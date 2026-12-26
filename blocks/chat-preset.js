@@ -1,6 +1,6 @@
 import { save, toast } from "../core/st.js";
 import { esc } from "../core/ui.js";
-import { Page, openNative } from "../core/page.js";
+import { Page, openNative, growFrom } from "../core/page.js";
 import * as d from "../core/presets.js";
 import { keys } from "./chat-panel.js";
 import { v, B, recents } from "./side.js";
@@ -17,10 +17,11 @@ export async function presetPanel(form, app, { from, changed, gone }) {
     window.removeEventListener("resize", fit);
     gone();
   } });
-  p.app.innerHTML = `<div class="qk" lang="zh-CN"><div class="ve" ${B} aria-label="收起" data-a="hide"></div><div class="pn"><div class="hd"></div><div class="md"><div class="rl"></div><div class="ls"></div><div class="pk"></div></div></div></div>`;
+  p.app.innerHTML = `<div class="qk" lang="zh-CN"><div class="ve" ${B} aria-label="收起" data-a="hide"></div><div class="pn"><div class="hd"></div><div class="md"><div class="rl"></div><div class="rt"><div class="gt"></div><div class="ls"></div></div><div class="pk"></div></div></div></div>`;
   keys(p);
   const $ = (s) => p.$(s), box = $(".qk"), pn = $(".pn"), ls = $(".ls");
-  let query = "", finding = false, picking = false, group = null, sign = "", G = [], busy = false;
+  let query = "", finding = false, picking = false, group = null, sign = "", G = [], busy = false, raf = 0;
+  const see = new Set(), rl = $(".rl"), rt = $(".rt"), H = 42;
   function fit() {
     p.fit();
     pn.style.height = Math.min(436, Math.max(180, cut() - 60)) + "px";
@@ -40,9 +41,36 @@ export async function presetPanel(form, app, { from, changed, gone }) {
     const want = group ?? d.memo().at ?? null;
     group = (G.find((x) => x.g === want) || G[0])?.g ?? "";
   }
+  function edge() {
+    const bl = $(".bl");
+    if (!bl) return;
+    const off = !!query || !G.length, y = bl.getBoundingClientRect().top - rl.getBoundingClientRect().top, z = rl.clientHeight - y - H, c = (n) => off ? 20 : n >= 0 ? Math.min(20, n) : n <= -H ? 20 : 0;
+    rt.style.borderTopLeftRadius = c(y) + "px";
+    rt.style.borderBottomLeftRadius = c(z) + "px";
+    bl.style.setProperty("--a", Math.max(0.5, Math.min(13, y)) + "px");
+    bl.style.setProperty("--b", Math.max(0.5, Math.min(13, z)) + "px");
+  }
+  const follow = () => {
+    const t = performance.now();
+    cancelAnimationFrame(raf);
+    const f = () => {
+      edge();
+      if (!p.gone && performance.now() - t < 700) raf = requestAnimationFrame(f);
+    };
+    f();
+  };
+  rl.addEventListener("scroll", edge, { passive: true });
+  function bring(now) {
+    const i = G.findIndex((x) => x.g === group);
+    if (i < 0) return;
+    const top = i * H, s = rl.scrollTop, h = rl.clientHeight, to = top - H / 2 < s ? top - H / 2 : top + H * 1.5 > s + h ? top + H * 1.5 - h : s;
+    if (to !== s) rl.scrollTo({ top: Math.max(0, to), behavior: now || calm() ? "auto" : "smooth" });
+  }
+  const text = (x) => x.p.marker || !x.p.content ? d.sourceOf(x.id) || x.p.marker ? "由酒馆自动填入" : "没有内容" : esc(x.p.content);
+  const inside = (x) => `<div class="ct"><div class="tx">${text(x)}</div><span class="ed" ${B} data-a="edit" data-i="${esc(x.id)}">编辑</span></div>`;
   const row = (x) => {
-    const t = d.tokens(x.id), n = esc(x.p.name || "未命名条目"), can = d.canToggle(x.p);
-    return `<div class="r${x.on ? "" : " f"}"${can ? ` role="switch" tabindex="0" aria-checked="${x.on}" data-a="sw" data-i="${esc(x.id)}"` : ""}><div><b>${n}</b>${t ? `<small>${t.toLocaleString("en-US")} token</small>` : ""}</div>${can ? '<i class="sw"></i>' : ""}</div>`;
+    const t = d.tokens(x), n = esc(x.p.name || "未命名条目"), o = see.has(x.id), i = `data-i="${esc(x.id)}"`;
+    return `<div class="it${x.on ? "" : " f"}${o ? " o" : ""}" ${i}><div class="r"><div class="rn" ${B} data-a="see" ${i} aria-expanded="${o}"><b>${n}</b><small>${t ? t.toLocaleString("en-US") + " token" : ""}</small></div>${d.canToggle(x.p) ? `<span class="sw" role="switch" tabindex="0" aria-checked="${x.on}" aria-label="${n}" data-a="sw" ${i}></span>` : ""}</div><div class="mo"><div>${o ? inside(x) : ""}</div></div></div>`;
   };
   function list(fresh) {
     const q = query.toLowerCase(), y = ls.scrollTop;
@@ -52,17 +80,25 @@ export async function presetPanel(form, app, { from, changed, gone }) {
     }).join("") || '<div class="n">没有找到条目</div>' : (G.find((x) => x.g === group)?.items || []).map(row).join("") || '<div class="n">这套预设里还没有条目</div>';
     ls.innerHTML = `<div class="${fresh ? "fd" : ""}">${html}</div>`;
     ls.scrollTop = fresh ? 0 : y;
-    ls.classList.toggle("a", !q && G[0]?.g === group);
   }
   function count() {
-    const i = G.findIndex((x) => x.g === group), q = !!query, bl = $(".bl");
+    const i = G.findIndex((x) => x.g === group), q = !!query, bl = $(".bl"), me = G[i], on = d.groupOn(me?.g);
     p.$$(".g").forEach((e, k) => {
       e.classList.toggle("on", k === i && !q);
       e.setAttribute("aria-pressed", k === i && !q);
+      e.classList.toggle("x", !d.groupOn(G[k].g));
       e.querySelector("small").textContent = `${G[k].items.filter((x) => x.on).length} / ${G[k].items.length}`;
     });
     bl.style.transform = `translateY(${Math.max(0, i) * 42}px)`;
     bl.style.opacity = q || !G.length ? 0 : 1;
+    const gt = $(".gt");
+    gt.hidden = q;
+    ls.classList.toggle("x", !q && !on);
+    if (gt.dataset.g !== me?.g + "|" + me?.name) {
+      gt.dataset.g = me?.g + "|" + me?.name;
+      gt.innerHTML = `<b>${esc(me?.name || "")}</b>${me?.g ? `<span class="sw" role="switch" tabindex="0" aria-label="整组开关" data-a="gsw"></span>` : ""}`;
+    }
+    gt.querySelector(".sw")?.setAttribute("aria-checked", on);
   }
   function head() {
     const now = d.current();
@@ -74,7 +110,19 @@ export async function presetPanel(form, app, { from, changed, gone }) {
   }
   const mark = () => {
     const l = d.live();
-    return JSON.stringify([l.name, l.list.map((x) => [x.id, x.on, x.g, x.p.name, d.tokens(x.id)])]);
+    return JSON.stringify([l.name, l.list.map((x) => [x.id, x.on, x.g, x.p.name, x.p.content, d.groupOn(x.g)])]);
+  };
+  const tok = () => {
+    const m = new Map(d.live().list.map((x) => [x.id, x]));
+    for (const e of ls.querySelectorAll(".it")) {
+      const x = m.get(e.dataset.i), t = x && d.tokens(x);
+      if (x) e.querySelector("small").textContent = t ? t.toLocaleString("en-US") + " token" : "";
+    }
+  };
+  const weigh = () => {
+    const n = d.current();
+    d.weigh(tok, () => !p.gone && p.host.isConnected && d.current() === n).catch(() => {
+    });
   };
   let shown = "";
   function draw(fresh) {
@@ -83,17 +131,21 @@ export async function presetPanel(form, app, { from, changed, gone }) {
       group = null;
       shown = now;
       fresh = true;
+      see.clear();
     }
     groups();
     sign = mark();
-    const rl = $(".rl"), y = rl.scrollTop;
+    const y = rl.scrollTop;
     rl.innerHTML = '<i class="bl"></i>' + G.map((x, i) => `<div class="g" ${B} data-a="group" data-g="${i}"><b>${esc(x.name)}</b><small></small></div>`).join("");
     rl.scrollTop = y;
     list(fresh);
     count();
-    if (fresh) rl.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+    if (fresh) bring(true);
+    follow();
+    weigh();
   }
   const page = (pick) => {
+    p.gone = true;
     p.close();
     const x = app.api("preset");
     if (x?.open) return x.open(pick);
@@ -130,6 +182,7 @@ export async function presetPanel(form, app, { from, changed, gone }) {
       if (had) {
         list(true);
         count();
+        follow();
       }
       if (finding) $(".hd input").focus({ preventScroll: true });
     },
@@ -147,6 +200,8 @@ export async function presetPanel(form, app, { from, changed, gone }) {
       }
       list(true);
       count();
+      bring();
+      follow();
     },
     async use(t) {
       if (busy) return;
@@ -164,6 +219,52 @@ export async function presetPanel(form, app, { from, changed, gone }) {
         changed();
       }
     },
+    see(t) {
+      const id = t.dataset.i, x = d.live().list.find((e) => e.id === id), it = t.closest(".it"), box2 = it.querySelector(".mo>div");
+      if (!x) return draw();
+      const on = !see.delete(id) && !!see.add(id);
+      if (on) box2.innerHTML = inside(x);
+      void box2.offsetWidth;
+      it.classList.toggle("o", on);
+      t.setAttribute("aria-expanded", on);
+      if (!on) setTimeout(() => {
+        if (!it.classList.contains("o")) box2.innerHTML = "";
+      }, 650);
+    },
+    edit(t) {
+      const x = app.api("preset");
+      if (!x?.open) return page();
+      growFrom(t.closest(".it"), 15);
+      return x.open({ edit: t.dataset.i, onClose() {
+        if (!p.gone) {
+          draw();
+          changed();
+        }
+      } });
+    },
+    async gsw(t) {
+      const g = group;
+      if (!g || busy) return;
+      busy = true;
+      const on = !d.groupOn(g);
+      t.setAttribute("aria-checked", on);
+      ls.classList.toggle("x", !on);
+      try {
+        await d.groupSet(g, on, () => {
+          toast("这一步没有存成功。", "error");
+          if (!p.gone) draw();
+        });
+      } catch (e) {
+        console.error("[McLiko]", e);
+        toast("这一步没有存成功。", "error");
+      } finally {
+        busy = false;
+      }
+      if (p.gone) return;
+      count();
+      sign = mark();
+      changed();
+    },
     sw(t) {
       const id = t.dataset.i, x = d.live().list.find((e) => e.id === id);
       if (!x) {
@@ -176,9 +277,10 @@ export async function presetPanel(form, app, { from, changed, gone }) {
         if (!p.gone) draw();
       });
       t.setAttribute("aria-checked", on);
-      t.classList.toggle("f", !on);
+      t.closest(".it").classList.toggle("f", !on);
       for (const s of G) for (const e of s.items) if (e.id === id) e.on = on;
       count();
+      tok();
       sign = mark();
       changed();
     }
@@ -187,6 +289,7 @@ export async function presetPanel(form, app, { from, changed, gone }) {
     query = e.target.value.trim();
     list(true);
     count();
+    follow();
   });
   head();
   draw(true);

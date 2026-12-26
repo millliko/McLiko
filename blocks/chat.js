@@ -660,7 +660,7 @@ export async function start(scope, app) {
     }
     const d = await import("../core/presets.js");
     await d.ready();
-    put(pre.querySelector("small"), String(d.live().list.filter((x) => x.on).length));
+    put(pre.querySelector("small"), String(d.live().list.filter((x) => x.on && d.groupOn(x.g)).length));
     panel?.refresh();
   }
   const pull = () => drawPreset().catch((e) => {

@@ -40,8 +40,8 @@ export function above(el, onKey) {
 }
 export function use(V) {
   const { p, acts } = V;
-  acts.edit = (t) => page(t.dataset.id);
-  acts.add = () => page("");
+  acts.edit = (t) => V.cats()[V.cat] === "正则" ? V.editRegex(t.dataset.id) : page(t.dataset.id);
+  acts.fresh = () => page("");
   function page(id) {
     const now = d.live(), old = id && now.list.find((x2) => x2.id === id);
     if (id && !old) return V.draw();

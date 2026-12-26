@@ -47,7 +47,7 @@ export function openSide(p, o) {
     const list = now && !m.fav.includes(now) ? [now, ...m.fav] : m.fav;
     $(".mo").innerHTML = list.map((x) => `<div class="m${x === now ? " on" : ""}" ${B} data-a="model" data-v="${esc(x)}" aria-pressed="${x === now}"><div><b>${esc(m.nick[x] || x)}</b>${m.nick[x] ? `<small>${esc(x)}</small>` : ""}</div><u>${v(CK, 10)}</u></div>`).join("") || `<div class="m" ${B} data-a="api"><div><b>添加常用模型</b></div></div>`;
     const l = presets.live(), var_ = (n) => presets.isVar(n) ? "变量预设" : "文字预设";
-    $(".pn").innerHTML = `<div><b>${esc(l.name)}</b><small>${var_(l.name)}　已开 ${l.list.filter((x) => x.on).length} 条</small></div>${v(DN)}`;
+    $(".pn").innerHTML = `<div><b>${esc(l.name)}</b><small>${var_(l.name)}　已开 ${l.list.filter((x) => x.on && presets.groupOn(x.g)).length} 条</small></div>${v(DN)}`;
     $(".pn").classList.toggle("o", more);
     $(".pn").setAttribute("aria-expanded", more);
     $(".fo").classList.toggle("o", more);

@@ -137,9 +137,9 @@ export async function toggle(id, v) {
   }
   tell();
 }
-export async function open(id) {
+export async function open(id, el) {
   if (!run.has(id)) await toggle(id, true);
-  return !!run.get(id)?.mcl.open();
+  return !!run.get(id)?.mcl.open(el);
 }
 export async function unlock(id, word) {
   const n = (await check(true))[id];
@@ -234,11 +234,14 @@ export function halt() {
 export function paint() {
   const box = document.getElementById("mcliko-scripts");
   if (!box) return;
-  box.replaceChildren(...SCRIPTS.filter((s) => run.has(s.id)).map((s) => {
+  const on2 = SCRIPTS.filter((s) => run.has(s.id)), key = on2.map((s) => s.id).join();
+  if (box.dataset.k === key) return;
+  box.dataset.k = key;
+  box.replaceChildren(...on2.map((s) => {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = s.name;
-    b.addEventListener("click", () => open(s.id));
+    b.textContent = s.tab || s.name;
+    b.addEventListener("click", () => open(s.id, b));
     return b;
   }));
 }

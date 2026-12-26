@@ -6,18 +6,16 @@
     "js": "index.js",
     "css": "style.css",
     "author": "millliko",
-    "version": "0.8.1",
-    "date": "2026.12.25",
+    "version": "0.9.0",
+    "date": "2026.12.27",
     "homePage": "",
     "auto_update": false,
     "minimum_client_version": "1.15.0",
     "generate_interceptor": "mcliko_guard",
     "notes": [
-        "回复没写完时退出、换聊天会先提醒，不再丢回复",
-        "KEEP ALIVE 1.1：混音模式可以关",
-        "很长的聊天滚动不再卡",
-        "打开酒馆不再露出一瞬原来的界面，刷新时不再暗一下",
-        "输入栏的加号丢了会自己补回来",
-        "断网时不换聊天；设置坏了一项，别的照常用"
+        "预设的条目页和正则页重做，「款式」页去掉",
+        "聊天页的预设面板重做，分组可以整组开关，能直接编辑",
+        "KEEP ALIVE 1.2：界面重做",
+        "自动重写 1.4：界面重做，反思不再跑到别的楼层"
     ]
 }

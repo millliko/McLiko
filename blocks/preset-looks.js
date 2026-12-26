@@ -1,8 +1,8 @@
-import { settings } from "../core/st.js";
+import { settings, save } from "../core/st.js";
 import { esc } from "../core/ui.js";
 import * as d from "../core/presets.js";
 import * as lk from "../core/looks.js";
-import { v } from "./world-kit.js";
+import * as row from "./preset-row.js";
 import { sw } from "./preset.js";
 const helper = () => {
   const h = globalThis.TavernHelper;
@@ -18,192 +18,191 @@ const trees = () => {
 };
 export const hasRegex = () => d.canRegex();
 export const hasScripts = () => trees().some((t) => t && (t.type !== "folder" || t.scripts?.length));
-export const master = () => d.doubled() ? "" : `<span>启用</span>${sw(d.allowed(), "rall", "", "这套预设的正则总开关")}`;
+export const master = () => d.doubled() || !d.regexes().length ? "" : row.sz(d.allowed(), "rall", "", "这套预设的正则总开关");
+export const many = [["yon", "启用"], ["yoff", "停用"], ["rput", "归组"], ["ydel", "删除"]];
 export const leave = () => lk.rest();
 const TWICE = '<div class="tip">这套预设的正则还由 SPreset 存了一份，怕两边互相盖掉，这里只能看，开关请到 SPreset 里改。</div>';
+export let peek, remove, flip;
 export function use(V) {
-  const { p, acts, views } = V;
-  let G = null, sign = "", picking = null, openRx = "", shut = new Map(), see = new Map();
-  const entries = () => {
-    const { list, src } = d.live(), has = new Set(list.map((x) => x.id));
-    return [...list, ...(src.prompts || []).filter((x) => x && !has.has(x.identifier)).map((x) => ({ id: x.identifier, p: x, on: false, out: true }))];
-  };
+  const { p, acts, views } = V, see = new Set(), nameOf = (x) => x.scriptName || "未命名";
+  const texts = () => (d.live().src.prompts || []).map((x) => x?.content).filter((t) => typeof t === "string" && t);
   d.regexReady().then(() => {
-    if (V.alive()) {
-      V.draw();
-      warm();
-    }
+    if (V.alive()) V.draw();
   });
-  const warm = () => (globalThis.requestIdleCallback || setTimeout)(() => {
-    if (V.alive() && d.canRegex()) load();
-  });
-  async function load() {
-    const name = d.current(), s = name + d.pulse() + JSON.stringify(settings().looks[name]?.move || {});
-    if (G && sign === s) return G;
-    const g = await lk.groups(name, entries(), d.regexes());
-    if (!V.alive() || d.current() !== name) return null;
-    G = g;
-    G.name = name;
-    sign = name + d.pulse() + JSON.stringify(settings().looks[name]?.move || {});
-    return G;
+  const fail = () => V.fail(), W = (id) => V.bd.querySelector(`.yw[data-id="${CSS.escape(id)}"]`), get = (id) => d.regexes().find((x) => x.id === id);
+  const team = (id, name = d.current()) => {
+    const k = lk.mine(name, id);
+    return k.startsWith("n:") ? k.slice(2) : k ? (d.live().src.prompts || []).find((x) => "e:" + x?.identifier === k)?.name || nameOf(get(k.slice(2)) || { scriptName: "一组" }) : "";
+  };
+  const mates = (x) => {
+    const k = lk.mine(d.current(), x.id);
+    return k ? d.regexes().filter((y) => y !== x && lk.mine(d.current(), y.id) === k) : [];
+  };
+  const box = '<div class="yx yx2"><div class="yx3"></div></div>';
+  async function show(id) {
+    const x = get(id), at = () => W(id)?.querySelector(".yx3");
+    if (!x) return;
+    const s = await lk.sample(x, texts()).catch(() => ({ html: "" })), b = at();
+    if (!b || !see.has(id)) return;
+    b.parentNode.querySelector("u")?.remove();
+    if (!s.real) b.insertAdjacentHTML("beforebegin", "<u>示例</u>");
+    lk.frame(b, s.html);
   }
-  const fresh = () => G && G.name === d.current() && sign === G.name + d.pulse() + JSON.stringify(settings().looks[G.name]?.move || {});
-  const fail = () => V.fail();
-  const show = async (box2, x, near) => {
-    const h = await lk.sample(x, near).catch(() => null);
-    if (box2.isConnected) lk.frame(box2, h);
+  const count = () => {
+    const L = d.regexes(), c = V.bd.querySelector(".yc0");
+    if (c && !V.mode()) c.textContent = `已开 ${L.filter((x) => !x.disabled).length} / ${L.length}`;
   };
   views[1] = () => {
-    const L = d.regexes(), two = d.doubled(), on = d.allowed();
-    if (picking && picking.name !== d.current()) picking = null;
-    const home = (id) => fresh() ? G.find((g) => g.rx.some((x) => x.id === id)) : null;
-    const html = !L.length ? '<div class="no">这套预设没有自带正则</div>' : `${two ? TWICE : ""}<div class="xt"><span>${picking ? `已选择 ${picking.ids.size} 条` : `${L.length} 条${on || two ? "" : "　总开关关着，下面的都不会生效"}`}</span>${picking ? '<button data-a="rput">归到款式</button><button data-a="rsel">取消</button>' : '<button data-a="rsel">选择</button>'}</div><div class="xc${on || two || picking ? "" : " dim"}">${L.map((x) => {
-      const g = home(x.id), name = x.scriptName || "未命名", y = picking?.ids.has(x.id);
-      return `<div class="r1${x.disabled ? " of" : ""}"><button class="rn" data-a="${picking ? "rck" : "rx"}" data-id="${esc(x.id)}" ${picking ? `aria-pressed="${!!y}"` : `aria-expanded="${openRx === x.id}"`}>${picking ? `<i class="ck${y ? " on" : ""}">${v("ok", 10)}</i>` : ""}<span><b>${esc(name)}</b><small>${lk.kind(x)}${g ? `　款式：${esc(g.name)}` : ""}</small></span></button>${picking ? "" : sw(!x.disabled, "rsw", `data-id="${esc(x.id)}"`, name, two)}</div>${!picking && openRx === x.id ? '<div class="v1"><div class="v2"></div></div>' : ""}`;
+    const L = d.regexes(), two = d.doubled(), m = V.mode();
+    for (const id of see) if (!get(id)) see.delete(id);
+    const html = !L.length ? '<div class="no">这套预设没有自带正则</div>' : `${two ? TWICE : ""}${two ? '<div class="ys"><div class="yc0"></div></div>' : V.top("", L.map((x) => x.id))}<div class="yb ybf${two || d.allowed() ? "" : " yxx"}">${L.map((x) => {
+      const t = team(x.id), look = lk.pretty(x);
+      return row.line({ id: x.id, name: nameOf(x), small: t ? `<small>${esc(t)}</small>` : "", right: lk.side(x), on: !x.disabled, a: "rsw", off: two, see: look, open: see.has(x.id), body: box, acts: [...look ? [["ysee", "效果"]] : [], ...two ? [] : [["edit", "编辑"], ["ydel", "删除"]]], mode: m?.kind, picked: m?.ids?.has(x.id) });
     }).join("")}</div>`;
     return { html, after() {
-      if (!fresh()) load().then((g) => {
-        if (g && V.cats()[V.cat] === "正则") V.draw();
-      });
-      const x = !picking && L.find((y) => y.id === openRx), b = V.bd.querySelector(".v2");
-      if (x && b) show(b, x, entries().map((e) => e.p.content));
+      count();
+      if (!V.mode()) for (const id of see) show(id);
     } };
   };
-  const need = async () => d.allowed() || await p.ask("正则总开关是关的", "这套预设自带的正则现在都不生效，要打开总开关吗？", "打开") && (d.allow(true), true);
+  peek = (w, id) => {
+    const on = !see.delete(id) && !!see.add(id);
+    row.unfold(w, on, box);
+    if (on) show(id);
+  };
+  let dup = null;
+  const paint = (map) => {
+    for (const id in map) {
+      const w = W(id);
+      if (w) row.set(w, map[id]);
+    }
+    row.shape(V.bd);
+    count();
+  };
+  const write = (map) => {
+    d.flags({ rx: map }, fail);
+    V.stale();
+    V.mine();
+    paint(map);
+  };
+  const calmDown = () => {
+    if (dup) {
+      const w = W(dup.id);
+      if (w) row.askIn(w, "");
+      dup = null;
+    }
+  };
+  flip = (ids, on) => {
+    const map = {};
+    if (d.doubled()) return;
+    for (const id of ids) {
+      const x = get(id);
+      if (!x) continue;
+      if (on) {
+        for (const y of mates(x)) if (!y.disabled || map[y.id]) map[y.id] = false;
+      }
+      map[id] = on;
+    }
+    d.flags({ rx: map }, fail);
+    V.stale();
+    V.mine();
+    V.setMode(null);
+  };
+  remove = async (ids) => {
+    if (d.doubled() || !ids.length) return;
+    const name = d.current(), was = d.regexes(), gone = new Set(ids);
+    if (V.mode()) V.setMode(null);
+    for (const id of ids) W(id)?.classList.add("go");
+    row.shape(V.bd);
+    const ok = await V.after(async () => {
+      if (d.current() !== name) throw new d.Stop("预设已经换过了，没有写入。");
+      await d.setRegex(d.regexes().filter((x) => !gone.has(x.id)), fail);
+      V.stale();
+    });
+    if (!V.alive()) return;
+    V.draw();
+    if (ok) V.say(`已删除${ids.length > 1 ? ` ${ids.length} 条` : ""}`, async () => {
+      if (d.current() !== name) throw new d.Stop("预设已经换过了，不能撤销。");
+      const now = d.regexes();
+      was.forEach((x, i) => {
+        if (!gone.has(x.id) || now.includes(x)) return;
+        const prev = was.slice(0, i).reverse().find((y) => now.includes(y));
+        now.splice(prev ? now.indexOf(prev) + 1 : 0, 0, x);
+      });
+      await d.setRegex(now, fail);
+      V.stale();
+    }, 6e3);
+  };
+  V.sorted[1] = async (w, prev) => {
+    const id = w.dataset.id, L = d.regexes(), me = get(id);
+    if (!me) return V.draw();
+    if (prev) prev.after(w);
+    else w.parentNode.prepend(w);
+    row.shape(V.bd);
+    const rest = L.filter((x) => x !== me);
+    rest.splice(prev ? rest.findIndex((x) => x.id === prev.dataset.id) + 1 : 0, 0, me);
+    await V.after(() => d.setRegex(rest, fail));
+    V.stale();
+    if (V.alive()) V.draw();
+  };
+  V.editRegex = async (id) => {
+    const { open } = await import("./regex.js");
+    await d.flush();
+    V.stale();
+    await open({ only: id, onClose: () => {
+      if (V.alive()) V.draw();
+    } });
+  };
   Object.assign(acts, {
     rall(t) {
       const on = !d.allowed();
       d.allow(on);
       t.setAttribute("aria-checked", on);
+      V.bd.querySelector(".yb")?.classList.toggle("yxx", !on);
       V.stale();
-      V.draw();
     },
-    rsw(t) {
-      const x = d.regexes().find((y) => y.id === t.dataset.id);
-      if (!x || d.doubled()) return;
-      d.flags({ rx: { [x.id]: !!x.disabled } }, fail);
-      V.stale();
-      V.draw();
+    async rsw(t) {
+      const x = get(t.dataset.id);
+      if (!x) return V.draw();
+      if (d.doubled()) return;
+      calmDown();
+      const on = !!x.disabled, map = { [x.id]: on };
+      if (on) {
+        for (const y2 of mates(x)) if (!y2.disabled) map[y2.id] = false;
+      }
+      write(map);
+      if (!on) return;
+      const y = await lk.clash(x, d.regexes().filter((y2) => y2 !== x && !y2.disabled && lk.pretty(y2)), texts()).catch(() => null), w = W(x.id);
+      if (!y || !w || x.disabled || y.disabled || V.mode()) return;
+      dup = { id: x.id, other: y.id };
+      row.askIn(w, `与「${nameOf(y)}」重复`, ["rkeep", "都保留"], ["rshut", "关闭那款"]);
     },
-    rx(t) {
-      openRx = openRx === t.dataset.id ? "" : t.dataset.id;
-      V.draw();
+    rkeep: calmDown,
+    rshut() {
+      const y = dup && get(dup.other);
+      calmDown();
+      if (y && !y.disabled) write({ [y.id]: false });
     },
-    rsel() {
-      picking = picking ? null : { name: d.current(), ids: new Set() };
-      openRx = "";
-      V.draw();
-    },
-    rck(t) {
-      const id = t.dataset.id;
-      if (!picking.ids.delete(id)) picking.ids.add(id);
-      V.draw();
-    },
-    async rput() {
-      const ids = [...picking.ids], name = d.current();
+    rput(t) {
+      const ids = V.target(t), name = d.current();
       if (!ids.length) return;
-      const g = await load() || [];
+      const M = settings().looks[name]?.move || {}, G = [...new Set(d.regexes().map((x) => M[x.id]).filter(Boolean))], any = ids.some((id) => M[id]);
       const put = (key) => {
         p.hideSheet();
         lk.move(name, ids, key);
-        picking = null;
-        V.cat = 2;
-        V.draw(1);
-        load().then(() => V.draw());
+        save();
+        V.setMode(null);
       };
-      const el = p.sheet("归到款式", `<input class="in" placeholder="新的名字" aria-label="新的名字" maxlength="30" enterkeyhint="done"><div class="p4" style="margin-top:6px">${g.map((x, i) => `<button class="p6" data-a="g" data-i="${i}"><b>${esc(x.name)}</b><em>${x.rx.length} 款</em></button>`).join("")}</div><button class="ok" data-a="new">用新名字</button>`, { g: (t) => put(g[+t.dataset.i].key), new() {
+      const el = p.sheet("归成一组", `<input class="in" placeholder="组名" aria-label="组名" maxlength="30" enterkeyhint="done">${G.length ? `<div class="p4" style="margin-top:6px">${G.map((k, i) => {
+        const L = d.regexes().filter((x) => M[x.id] === k);
+        return `<button class="p6" data-a="g" data-i="${i}"><b>${esc(team(L[0].id))}</b><em>${L.length} 条</em></button>`;
+      }).join("")}</div>` : ""}${any ? '<button class="p6 nw" data-a="g" data-i="-1"><b>从组里移出来</b></button>' : ""}<button class="ok" data-a="new">好了</button>`, { g: (t2) => put(+t2.dataset.i < 0 ? "" : G[+t2.dataset.i]), new() {
         const n = el.querySelector("input").value.trim();
         if (n) put("n:" + n);
         else el.querySelector("input").focus();
       } });
     }
   });
-  const live = (g) => g.rx.find((x) => !x.disabled), isOn = (g) => g.entry ? g.entry.on : !!live(g);
-  const at = (g) => {
-    const k = G.name + g.key, i = see.has(k) ? g.rx.findIndex((x) => x.id === see.get(k)) : -1;
-    if (i >= 0) return i;
-    const u = live(g) || g.rx.find((x) => x.id === lk.lastUse(G.name, g.key));
-    return Math.max(0, g.rx.indexOf(u));
-  };
-  const box = (g, i) => {
-    const n = at(g), x = g.rx[n], using = isOn(g) && !x.disabled;
-    return `<div class="v1"><div class="v2"></div><div class="v3">${g.rx.map((y, j) => `<button class="${j === n ? "on" : ""}" data-a="lsee" data-i="${i}" data-j="${j}" aria-pressed="${j === n}">${g.rx.length > 6 ? j + 1 : "美化" + (j + 1)}</button>`).join("")}<span></span>${using ? "<em>使用中</em>" : `<button class="go2" data-a="luse" data-i="${i}"${d.doubled() ? " disabled" : ""}>用这款</button>`}</div><div class="v4"><b>${esc(x.scriptName || "未命名")}</b><button data-a="lout" data-i="${i}">移出款式</button></div></div>`;
-  };
-  const open = (g) => shut.has(G.name + g.key) ? shut.get(G.name + g.key) : isOn(g) && G.filter(isOn).indexOf(g) === 0;
   views[2] = () => {
-    if (!d.regexes().length) return '<div class="no">这套预设没有自带正则</div>';
-    if (!fresh()) {
-      load().then((g) => {
-        if (g && V.cats()[V.cat] === "款式") V.draw();
-      });
-      if (!G || G.name !== d.current()) return '<div class="no">正在整理</div>';
-    }
-    const now = new Map(entries().map((x) => [x.id, x])), rx = new Map(d.regexes().map((x) => [x.id, x]));
-    for (const g of G) {
-      if (g.entry) g.entry = now.get(g.entry.id) || null;
-      g.rx = g.rx.map((x) => rx.get(x.id)).filter(Boolean);
-    }
-    const L = G.filter((g) => g.rx.length);
-    if (!L.length) return '<div class="no">没有找到美化。可以在「正则」里点选择，自己归到款式</div>';
-    return {
-      html: `${d.doubled() ? TWICE : ""}<div class="xk">${L.map((g) => {
-        const i = G.indexOf(g), o = open(g);
-        return `<div class="xh"><button class="n1x${isOn(g) ? "" : " of"}" data-a="lopen" data-i="${i}" aria-expanded="${o}"><b>${esc(g.name)}</b>${g.rx.length > 1 ? `<em>${g.rx.length} 款</em>` : ""}<span class="cv">${v("down", 10)}</span></button>${sw(isOn(g), "lsw", `data-i="${i}"`, g.name, d.doubled())}</div>${o ? box(g, i) : ""}`;
-      }).join("")}</div>`,
-      after() {
-        const O = L.filter(open);
-        V.bd.querySelectorAll(".v2").forEach((b, k) => {
-          const g = O[k];
-          show(b, g.rx[at(g)], g.entry ? [g.entry.p.content] : entries().map((e) => e.p.content));
-        });
-      }
-    };
-  };
-  function apply(f, msg) {
-    const name = d.current(), was = d.flags(f, fail);
-    V.stale();
-    V.draw();
-    V.say(msg, () => {
-      if (d.current() !== name) throw new d.Stop("预设已经换过了，不能撤销。");
-      d.flags(was, fail);
-      V.stale();
-    });
-  }
-  const only = (g, x) => Object.fromEntries(g.rx.map((y) => [y.id, y === x]));
-  Object.assign(acts, {
-    lopen(t) {
-      const g = G[+t.dataset.i];
-      shut.set(G.name + g.key, !open(g));
-      V.draw();
-    },
-    lsee(t) {
-      const g = G[+t.dataset.i];
-      see.set(G.name + g.key, g.rx[+t.dataset.j].id);
-      shut.set(G.name + g.key, true);
-      V.draw();
-    },
-    async luse(t) {
-      const g = G[+t.dataset.i], x = g.rx[at(g)];
-      if (d.doubled() || !await need() || !V.alive()) return;
-      lk.keepUse(G.name, g.key, x.id);
-      shut.set(G.name + g.key, true);
-      apply({ entries: g.entry && !g.entry.out ? { [g.entry.id]: true } : {}, rx: only(g, x) }, `「${g.name}」已换成这一款`);
-    },
-    async lsw(t) {
-      const g = G[+t.dataset.i], on = !isOn(g), x = live(g) || g.rx[at(g)];
-      if (d.doubled() || on && !await need() || !V.alive()) return;
-      lk.keepUse(G.name, g.key, x.id);
-      see.set(G.name + g.key, x.id);
-      apply({ entries: g.entry && !g.entry.out ? { [g.entry.id]: on } : {}, rx: on ? only(g, x) : { [x.id]: false } }, `「${g.name}」已${on ? "打开" : "关闭"}`);
-    },
-    lout(t) {
-      const g = G[+t.dataset.i], x = g.rx[at(g)], name = G.name, was = settings().looks[name]?.move?.[x.id];
-      lk.move(name, [x.id], "");
-      V.draw();
-      V.say("已移出，可以在「正则」里重新归", () => lk.move(name, [x.id], was ?? g.key));
-    }
-  });
-  views[3] = () => {
     const T = trees(), h = helper(), name = d.current(), th = globalThis.SillyTavern.getContext().extensionSettings.tavern_helper;
     const off = h && Array.isArray(th?.script?.enabled?.presets) && !th.script.enabled.presets.includes(name);
     const one = (s, k) => `<div class="r1${s.enabled ? "" : " of"}"><div class="rn"><b>${esc(s.name || "未命名")}</b></div>${sw(s.enabled, "jsw", `data-id="${esc(s.id)}"`, s.name, !h || k)}</div>`;
@@ -222,5 +221,4 @@ export function use(V) {
     });
     V.draw();
   };
-  warm();
 }

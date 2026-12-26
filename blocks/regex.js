@@ -10,7 +10,7 @@ const mode = (x) => (x.markdownOnly ? 1 : 0) + (x.promptOnly ? 2 : 0);
 const spots = (x) => r.WHERE.filter(([n]) => x.placement?.includes?.(n)).map((w) => w[1]).join("、") || "没有选作用范围";
 const sw = (on, a, label, extra = "") => `<i class="sw${on ? " on" : ""}" role="switch" tabindex="0" aria-checked="${!!on}" aria-label="${esc(label)}" data-a="${a}" ${extra}></i>`;
 const nameOf = (x) => x.scriptName || "未命名";
-export async function open({ native, onClose } = {}) {
+export async function open({ native, onClose, only } = {}) {
   if (!await r.ready()) {
     native?.();
     return null;
@@ -224,6 +224,10 @@ export async function open({ native, onClose } = {}) {
   function fold() {
     clearTimeout(tid);
     form = null;
+    if (only) {
+      p.close();
+      return;
+    }
     el.classList.remove("o");
     el.inert = true;
     pg.inert = $(".tp").inert = false;
@@ -503,6 +507,12 @@ export async function open({ native, onClose } = {}) {
     clearTimeout(soon);
     clearTimeout(tid);
   });
+  if (only) k = 1;
   draw(1);
+  if (only) {
+    const x = rows.find((y) => y.id === only);
+    if (x && !no()) edit(x, $(".tp"));
+    else only = "";
+  }
   return p;
 }
