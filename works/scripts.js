@@ -15,5 +15,9 @@ export const SCRIPTS = [
     indexedDB.deleteDatabase("llj-bg");
   } },
   { id: "rewrite", lock: true, name: "自动重写", jp: "かきなおし", kind: "写作", mark: "arw_settings", keep: (k) => k === "arw_mcl" },
-  { id: "keepalive", name: "KEEP ALIVE", tab: "保活", jp: "おやすみ", kind: "工具", mark: "stKeepAlive_v2", keep: (k) => k === "stKeepAlive_v2" }
+  { id: "keepalive", name: "KEEP ALIVE", tab: "保活", jp: "おやすみ", kind: "工具", mark: "stKeepAlive_v2", keep: (k) => k === "stKeepAlive_v2" },
+  { id: "uu", lock: true, name: "奇迹UU", jp: "みらくるUU", kind: "衣橱", keep: () => false, wipe(c) {
+    delete c.extensionSettings.mcl_uu;
+    c.saveSettingsDebounced();
+  } }
 ];

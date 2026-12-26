@@ -6,16 +6,13 @@
     "js": "index.js",
     "css": "style.css",
     "author": "millliko",
-    "version": "0.9.0",
+    "version": "0.9.1",
     "date": "2026.12.27",
     "homePage": "",
     "auto_update": false,
     "minimum_client_version": "1.15.0",
     "generate_interceptor": "mcliko_guard",
     "notes": [
-        "预设的条目页和正则页重做，「款式」页去掉",
-        "聊天页的预设面板重做，分组可以整组开关，能直接编辑",
-        "KEEP ALIVE 1.2：界面重做",
-        "自动重写 1.4：界面重做，反思不再跑到别的楼层"
+        "脚本商店多了「奇迹UU」0.1：衣橱和盥洗室，测试中，要口令"
     ]
 }

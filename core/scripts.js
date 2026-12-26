@@ -3,6 +3,7 @@ import { Scope } from "./scope.js";
 import { hash } from "./sum.js";
 import { kit, still } from "./th.js";
 import { setFrom } from "./player.js";
+import * as faces from "./personas.js";
 import { SCRIPTS, BASE } from "../works/scripts.js";
 const HEAD = "// mcliko-script", run = new Map(), busy = new Map(), wrong = new Set(), subs = new Set();
 let list = null, asked = 0;
@@ -72,6 +73,24 @@ async function put(name, text) {
 }
 const drop = (f) => f && post("/api/files/delete", { path: "/user/files/" + f }).catch(() => {
 });
+const partFiles = (x) => Object.values(x?.parts || {}).map((p) => p.file);
+const dropParts = (old, ...now) => {
+  const k = new Set(now.flatMap(partFiles));
+  for (const f of partFiles(old)) if (!k.has(f)) drop(f);
+};
+async function part(id, name, key) {
+  const p = rec(id)?.parts?.[name];
+  if (!p) throw new Error("没有这一份");
+  const url = "/user/files/" + p.file;
+  if (!key) return read(p.file, p.sum);
+  const at = p.at?.[key];
+  if (!at) throw new Error("没有这一段");
+  const [a, b] = at, r = await fetch(url, { headers: { Range: `bytes=${a}-${b - 1}` } });
+  if (!r.ok) throw new Error("存的那份读不出来");
+  let d = new Uint8Array(await r.arrayBuffer());
+  if (d.length !== b - a) d = d.slice(a, b);
+  return new TextDecoder().decode(d);
+}
 async function read(f, sum) {
   const r = await fetch("/user/files/" + f, { cache: "no-cache" }), t = r.ok ? await r.text() : "";
   if (hash(t) !== sum) throw new Error("存的那份读不出来");
@@ -87,11 +106,12 @@ export function stop(id) {
 async function start(id) {
   if (run.has(id)) return;
   const r = rec(id), scope = new Scope(), mcl = kit(scope);
+  mcl.part = (n, k) => part(id, n, k);
   run.set(id, { scope, mcl });
   let u = "";
   try {
     u = URL.createObjectURL(new Blob([await read(r.file, r.sum)], { type: "text/javascript" }));
-    const m = await import(u);
+    const [m] = await Promise.all([import(u), faces.ready()]);
     if (scope.closed) return;
     await m.default(mcl);
   } catch (e) {
@@ -151,10 +171,22 @@ export async function unlock(id, word) {
   const file = `mcliko-s-${id}-${n.sum}.txt`, old = pack(id);
   await put(file, code);
   await read(file, n.sum);
-  settings().unsealed[id] = { v: n.v, sum: n.sum, file, icon, card, row: n };
+  const parts = {};
+  for (const p of n.parts || []) {
+    const f = `mcliko-p-${id}-${p.name}-${p.sum}.txt`;
+    if (old?.parts?.[p.name]?.sum !== p.sum || !await read(f, p.sum).then(() => true, () => false)) {
+      const x = unseal(word, await pull(p.file, true)), t = x && new TextDecoder().decode(x);
+      if (!t || hash(t) !== p.sum) throw new Error("下载的不完整");
+      await put(f, t);
+      await read(f, p.sum);
+    }
+    parts[p.name] = { file: f, sum: p.sum, at: p.at };
+  }
+  settings().unsealed[id] = { v: n.v, sum: n.sum, file, icon, card, row: { ...n, parts: void 0 }, parts };
   wrong.delete(id);
   save();
   if (old && old.file !== file && rec(id)?.file !== old.file) drop(old.file);
+  dropParts(old, pack(id), rec(id));
   tell();
   return true;
 }
@@ -183,7 +215,7 @@ export async function get(id) {
       await read(file, n.sum);
       saved = true;
     }
-    recs()[id] = { v: n.v, sum: n.sum, file, on: old ? old.on : true, at: old?.at || Date.now(), row: n };
+    recs()[id] = { v: n.v, sum: n.sum, file, on: old ? old.on : true, at: old?.at || Date.now(), row: n, ...s.lock && pack(id).parts ? { parts: pack(id).parts } : {} };
     stop(id);
     if (recs()[id].on && !await on(id, true)) {
       if (old) {
@@ -196,6 +228,7 @@ export async function get(id) {
     }
     save();
     if (old && old.file !== file) drop(old.file);
+    dropParts(old, rec(id), pack(id));
     return true;
   } catch (e) {
     console.error("[McLiko]", s.name, e);
@@ -217,6 +250,7 @@ export async function remove(id, wipe) {
   delete recs()[id];
   save();
   if (r.file !== pack(id)?.file) await drop(r.file);
+  dropParts(r, pack(id));
   if (wipe) {
     for (const k of Object.keys(localStorage)) if (s.keep(k)) localStorage.removeItem(k);
     s.wipe?.(ctx());

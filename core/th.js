@@ -2,6 +2,8 @@ import { ctx, stModule } from "./st.js";
 import { music } from "./player.js";
 import * as move from "./move.js";
 import * as msgs from "./msgs.js";
+import * as faces from "./personas.js";
+import { tall, inset } from "./page.js";
 const wi = () => stModule("/scripts/world-info.js");
 async function wbNames() {
   const c = ctx();
@@ -83,6 +85,12 @@ export function kit(scope) {
     scope,
     music,
     move,
+    tall,
+    inset,
+    me: () => {
+      const id = faces.now();
+      return { id, name: faces.nameOf(id), face: id ? faces.face(id) : "" };
+    },
     getPreset: preset,
     generateRaw: rawGen,
     getWorldbookNames: wbNames,
