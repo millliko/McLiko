@@ -41,28 +41,34 @@
    "size": 1563239
   },
   "uu": {
-   "v": "0.1",
+   "v": "0.2",
    "day": "2026.12.27",
-   "log": "衣橱和盥洗室\n跟着聊天存，重抽删楼都对得上",
-   "file": "uu-0.1.bin",
-   "sum": "1c4q7h8wjto",
-   "size": 138621,
+   "log": "新增「我的」：选喜欢的风格，挑常用洗护\n衣橱可以换一身，一身只用一种风格\n衣服和香味的写法重做，跟着人设走",
+   "file": "uu-0.2.bin",
+   "sum": "27j1s6udf60",
+   "size": 157729,
    "parts": [
     {
+     "name": "mine",
+     "file": "uu-0.2-mine.bin",
+     "sum": "zitps52e67",
+     "size": 305120
+    },
+    {
      "name": "wardrobe",
-     "file": "uu-0.1-wardrobe.bin",
-     "sum": "amr86ygkqg",
-     "size": 1218890
+     "file": "uu-0.2-wardrobe.bin",
+     "sum": "1649ty5j2y4",
+     "size": 1220606
     },
     {
      "name": "washroom",
-     "file": "uu-0.1-washroom.bin",
-     "sum": "21ju8sqr5p2",
-     "size": 1884144
+     "file": "uu-0.2-washroom.bin",
+     "sum": "276tnrlqst2",
+     "size": 1883333
     },
     {
      "name": "washroom-late",
-     "file": "uu-0.1-washroom-late.bin",
+     "file": "uu-0.2-washroom-late.bin",
      "sum": "lj1v199fwg",
      "size": 3465232,
      "at": {
